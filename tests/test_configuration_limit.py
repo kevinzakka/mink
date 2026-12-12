@@ -148,6 +148,23 @@ class TestConfigurationLimit(absltest.TestCase):
         with self.assertRaises(LimitDefinitionError):
             ConfigurationLimit(model, min_distance_from_limits=1.5)
 
+    def test_hinge_min_distance_exceeding_range_throws(self):
+        """A margin wider than half a hinge range fails at construction."""
+        model = mujoco.MjModel.from_xml_string(
+            """
+            <mujoco>
+              <worldbody>
+                <body>
+                  <joint type="hinge" limited="true" range="-0.1 0.1"/>
+                  <geom type="sphere" size=".1" mass=".1"/>
+                </body>
+              </worldbody>
+            </mujoco>
+            """
+        )
+        with self.assertRaises(LimitDefinitionError):
+            ConfigurationLimit(model, min_distance_from_limits=0.2)
+
     def test_ball_joint_angle_row(self):
         gain = 0.5
         model = mujoco.MjModel.from_xml_string(self._BALL_JOINT_XML)

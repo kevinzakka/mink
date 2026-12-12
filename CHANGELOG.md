@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `ConfigurationLimit` now raises `LimitDefinitionError` when `min_distance_from_limits` leaves an empty range for a hinge or slide joint, as it already did for ball joints. Before, the limit was accepted and `solve_ik` later failed with `NoSolutionFound`.
 - `CollisionAvoidanceLimit` now honors `<flag filterparent="disable"/>`. As in MuJoCo, it then keeps geom pairs between parent and child bodies instead of filtering them out (#210).
 
 ## [1.4.0] - 2026-10-31

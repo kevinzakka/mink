@@ -70,6 +70,12 @@ class ConfigurationLimit(Limit):
             jnt_id = model.jnt_dofadr[jnt]
             index_list.extend(range(jnt_id, jnt_id + jnt_dim))
 
+        if np.any(lower > upper):
+            raise LimitDefinitionError(
+                f"{self.__class__.__name__} min_distance_from_limits leaves an empty "
+                "range for a hinge or slide joint"
+            )
+
         self._ball_qposadr = model.jnt_qposadr[ball_jnt_list]
         self._ball_dofadr = model.jnt_dofadr[ball_jnt_list]
         self._ball_max_angle = (
