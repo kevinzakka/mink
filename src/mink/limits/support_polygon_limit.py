@@ -82,9 +82,6 @@ class SupportPolygonLimit(Limit):
     motion of the base moves the CoM and the polygon together, so the base's
     degrees of freedom do not enter the constraint.
 
-    The formulation matches the ``StaticStabilityConstraint`` ingredient of
-    Drake's ``DifferentialInverseKinematicsSystem``.
-
     .. note::
 
         The polygon is projected along :math:`F`'s z axis. Choose a frame whose
@@ -148,7 +145,7 @@ class SupportPolygonLimit(Limit):
             frame_type: The frame type: ``"body"``, ``"geom"`` or ``"site"``.
             A: Normals of the polygon's half-spaces :math:`A p \leq b` in
                 :math:`F`'s xy plane, shape (k, 2). Rows need not be normalized,
-                but must be nonzero. An empty polygon (k = 0) adds no constraint.
+                but must be nonzero.
             b: Offsets of the half-spaces, shape (k,).
             margin: Distance in meters to keep the CoM inside every edge. A
                 negative value allows the CoM up to that far outside.
@@ -164,11 +161,10 @@ class SupportPolygonLimit(Limit):
         """
         A = np.asarray(A, dtype=np.float64)
         b = np.atleast_1d(np.asarray(b, dtype=np.float64))
-        # An empty polygon is A of shape (0, 2), or (0,) as in A=[].
-        A = A.reshape(0, 2) if A.shape in ((0,), (0, 2)) else np.atleast_2d(A)
-        if A.ndim != 2 or A.shape[1] != 2:
+        if A.ndim != 2 or A.shape[0] == 0 or A.shape[1] != 2:
             raise LimitDefinitionError(
-                f"{self.__class__.__name__} A must have shape (k, 2), got {A.shape}"
+                f"{self.__class__.__name__} A must have shape (k, 2) with k >= 1, "
+                f"got {A.shape}"
             )
         if b.shape != (A.shape[0],):
             raise LimitDefinitionError(
@@ -237,7 +233,10 @@ class SupportPolygonLimit(Limit):
         frame_name: str | int,
         frame_type: str,
         vertices: npt.ArrayLike,
-        **kwargs,
+        margin: float = 0.0,
+        gain: float = 1.0,
+        subtree_body: str | int = 1,
+        clamp_violated: bool = False,
     ) -> SupportPolygonLimit:
         """Create the limit from the vertices of the support polygon.
 
@@ -248,7 +247,12 @@ class SupportPolygonLimit(Limit):
             vertices: Points in the frame's xy plane, shape (n, 2), in any order.
                 The polygon is their convex hull, which needs at least 3
                 non-collinear points.
-            **kwargs: Remaining arguments of :class:`SupportPolygonLimit`.
+            margin: Distance in meters to keep the CoM inside every edge.
+            gain: Gain in (0, 1].
+            subtree_body: Name or id of the body whose subtree's CoM is
+                constrained.
+            clamp_violated: If True, rows that are already violated are only kept
+                from getting worse.
 
         Returns:
             The support polygon limit.
@@ -261,7 +265,26 @@ class SupportPolygonLimit(Limit):
         if not np.all(np.isfinite(vertices)):
             raise LimitDefinitionError(f"{cls.__name__} vertices must be finite")
         A, b = _convex_hull_halfspaces(vertices)
-        return cls(model, frame_name, frame_type, A, b, **kwargs)
+        return cls(
+            model,
+            frame_name,
+            frame_type,
+            A,
+            b,
+            margin=margin,
+            gain=gain,
+            subtree_body=subtree_body,
+            clamp_violated=clamp_violated,
+        )
+
+    def _frame_rotation(self, data: mujoco.MjData) -> np.ndarray:
+        xmat = getattr(data, consts.FRAME_TO_XMAT_ATTR[self.frame_type])
+        return xmat[self.frame_id].reshape(3, 3)
+
+    def _distances(self, data: mujoco.MjData, R_F: np.ndarray) -> np.ndarray:
+        p_F = getattr(data, consts.FRAME_TO_POS_ATTR[self.frame_type])[self.frame_id]
+        com_F = R_F.T @ (data.subtree_com[self.subtree_body] - p_F)
+        return self.b - self.A @ com_F[:2]
 
     def compute_distances(self, configuration: Configuration) -> np.ndarray:
         """Compute the distance of the CoM's projection inside every edge.
@@ -274,13 +297,7 @@ class SupportPolygonLimit(Limit):
             edges the CoM lies outside of.
         """
         data = configuration.data
-        p_F = getattr(data, consts.FRAME_TO_POS_ATTR[self.frame_type])[self.frame_id]
-        R_F = getattr(data, consts.FRAME_TO_XMAT_ATTR[self.frame_type])[
-            self.frame_id
-        ].reshape(3, 3)
-        com = data.subtree_com[self.subtree_body]
-        com_F = R_F.T @ (com - p_F)
-        return self.b - self.A @ com_F[:2]
+        return self._distances(data, self._frame_rotation(data))
 
     def compute_qp_inequalities(
         self, configuration: Configuration, dt: float
@@ -298,21 +315,16 @@ class SupportPolygonLimit(Limit):
             ``clamp_violated`` is set.
         """
         del dt  # Unused.
-        if self.A.shape[0] == 0:
-            return Constraint()
-
         model = self.model
         data = configuration.data
-        R_F = getattr(data, consts.FRAME_TO_XMAT_ATTR[self.frame_type])[
-            self.frame_id
-        ].reshape(3, 3)
+        R_F = self._frame_rotation(data)
         com = data.subtree_com[self.subtree_body]
         mujoco.mj_jacSubtreeCom(model, data, self._jac_com, self.subtree_body)
         mujoco.mj_jac(model, data, self._jac_frame, None, com, self._frame_body)
         jac_rel = R_F.T @ (self._jac_com - self._jac_frame)
 
         G = self.A @ jac_rel[:2]
-        h = self.gain * (self.compute_distances(configuration) - self.margin)
+        h = self.gain * (self._distances(data, R_F) - self.margin)
         if self.clamp_violated:
             h = np.maximum(h, 0.0)
         return Constraint(G=G, h=h)
