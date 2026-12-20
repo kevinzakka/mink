@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-20
+
 ### Added
 
 - `SupportPolygonLimit`: a static stability limit that keeps the center of mass at least a margin inside a convex support polygon given in a body, geom or site frame's xy plane. By default a violated edge asks the center of mass back inside; `clamp_violated=True` only forbids it from getting worse, so the QP stays feasible.
@@ -12,11 +14,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- README: the gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
 - Docs: a new banner, made from four gallery images.
 - Tests pass with daqp 0.10.2 and later. `test_penalized_qp_is_robust_to_extreme_penalties` solves its small-penalty reference QP to a tight proximal tolerance, and `test_no_solution_found_throws` uses an infeasible QP instead of one that only older daqp failed to solve.
-
-- README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed.
+- README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed. The gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
 - `CollisionAvoidanceLimit` broadphase: pairs that pass the bounding-sphere test are now also culled by their world-aligned bounding boxes (from `geom_aabb`) before the narrow-phase `mj_geomDistance`. Spheres are loose around elongated links: on the ALOHA benchmark (1104 pairs) a median of 182 pairs per step reached the narrow phase with none in range, versus 6 now. The constraint is unchanged; the median step is ~1.3x faster on that scene.
 
 ### Fixed

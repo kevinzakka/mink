@@ -122,8 +122,8 @@ If you use mink in your research, cite it as follows:
   author = {Zakka, Kevin},
   title = {{Mink: Python inverse kinematics based on MuJoCo}},
   year = {2026},
-  month = oct,
-  version = {1.4.0},
+  month = dec,
+  version = {1.5.0},
   url = {https://github.com/kevinzakka/mink},
   license = {Apache-2.0}
 }
