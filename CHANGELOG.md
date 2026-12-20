@@ -4,8 +4,31 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `humanoid_h2_bookshelf.py`: a Unitree H2 with Sharpa Wave hands braces on a shelf, looks at a book and reaches for it, with a floating base, planted feet and a center-of-mass task.
+- `arm_aloha_pour.py`: an ALOHA pours from a bottle into a cup, with the bottle placed by a `RelativeFrameTask` relative to the cup's gripper.
+
 ### Changed
 
+- README: the gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
+- Docs: a new banner, made from four gallery images.
+
+- README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed.
+
+### Fixed
+
+- `CollisionAvoidanceLimit` now honors `<flag filterparent="disable"/>`. As in MuJoCo, it then keeps geom pairs between parent and child bodies instead of filtering them out (#210).
+
+## [1.4.0] - 2026-10-31
+
+### Added
+
+- `Elastic` constraints: `constraints=[mink.Elastic(task, penalty)]` enforces `task` through an exact L1 penalty. It holds exactly like a hard constraint while it can, and yields instead of making the QP infeasible.
+
+### Changed
+
+- **Breaking**: Dropped Python 3.10, which reached end-of-life in October 2026. mink now requires Python 3.11 or newer.
 - **Breaking**: `RelativeFrameTask.compute_error` and `compute_jacobian` now follow the `FrameTask` sign convention. IK solutions are unchanged, and a world-rooted relative task now matches `FrameTask` exactly.
 - `FrameTask` and `RelativeFrameTask` now use fused native error/Jacobian kernels, with expanded derivation and convention documentation. Task QP assembly is ~1.5x faster (~1.15x end-to-end on the G1 benchmark).
 - SE(3) Jacobian small-angle series now use Horner form, matching SO(3).
@@ -13,9 +36,14 @@ All notable changes to this project will be documented in this file.
 - **Breaking**: `CollisionAvoidanceLimit` raises `LimitDefinitionError` when `gain` is outside (0, 1], matching `ConfigurationLimit`.
 - `CollisionAvoidanceLimit` default `collision_detection_distance` raised from 0.01 to 0.05. The old 5 mm band above the default minimum distance was narrower than a single step at moderate rates, letting geoms pass through undetected (UR5e at 50 Hz penetrated 18 mm).
 - `solve_ik` and `build_ik` with `limits=None` now reuse a `ConfigurationLimit` cached on the `Configuration` instead of rebuilding it every call (~2x faster on UR5e, ~5.6x on G1).
+- Locked MuJoCo upgraded from 3.11.0 to 3.17.0, and Pillow, GitPython, certifi, fsspec, and urllib3 bumped to patched versions to resolve Dependabot security alerts.
+- `Task.compute_qp_objective` is now derived from `compute_qp_residual`, so the two cannot disagree, and the redundant overrides in `FrameTask`, `RelativeFrameTask`, `LookAtTask`, and `AxisAlignTask` are removed. Documented that `solve_ik` builds the objective from `compute_qp_residual` when a task provides one: a subclass that overrides only `compute_qp_objective` must also override `compute_qp_residual`, either to return a matching residual or to return `None`. Reported in #188.
 
 ### Fixed
 
+- `SO3.identity()` and `SE3.identity()` no longer share a parameter buffer, so mutating one cannot corrupt later identities.
+- `FreeJointVelocityLimit` no longer freezes the caller's velocity arrays or aliases them.
+- `PostureTask` now uses the correct Jacobian for ball joints, `Jr^-1(log(R*^T R))`, instead of the identity. This changes the solution only when ball-joint residual axes have unequal costs or compete with other tasks.
 - `Configuration.update` now computes tendon kinematics. Previously, `mjEQ_TENDON` equality constraints in `EqualityConstraintTask` had zero error and Jacobian, and `get_inertia_matrix` dropped tendon armature.
 - Corrected Lie-group exponential, logarithm, and Jacobian calculations at small rotation angles and exactly 180°. Pose tasks now retain translation–rotation coupling when the orientation residual is zero or tiny.
 - `Objective.value` now includes the documented `1/2` factor on its quadratic term.
