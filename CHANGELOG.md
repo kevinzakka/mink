@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `SO3.as_rpy_radians`, `compute_*_radians`, and `SO3.clamp` / `SE3.clamp` now preserve vertical rotations at and near the `±pi/2` pitch poles (#202).
 - `CollisionAvoidanceLimit` now honors `<flag filterparent="disable"/>`. As in MuJoCo, it then keeps geom pairs between parent and child bodies instead of filtering them out (#210).
 
 ## [1.4.0] - 2026-10-31
