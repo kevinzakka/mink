@@ -67,6 +67,35 @@ class TestSolveIK(absltest.TestCase):
         self.assertIsNone(problem.G)
         self.assertIsNone(problem.h)
 
+    def test_inactive_collision_limit_rows_are_pruned(self):
+        """Inactive collision avoidance rows (h = inf) are pruned from the QP."""
+        g1 = mink.get_body_geom_ids(self.model, self.model.body("wrist_2_link").id)
+        g2 = mink.get_body_geom_ids(self.model, self.model.body("upper_arm_link").id)
+        self.configuration.update_from_keyframe("home")
+        limit = mink.CollisionAvoidanceLimit(
+            self.model,
+            geom_pairs=[(g1, g2)],
+            minimum_distance_from_collisions=1e-4,
+            collision_detection_distance=1e-3,
+        )
+        problem = mink.build_ik(self.configuration, [], limits=[limit], dt=1.0)
+        self.assertIsNone(problem.G)
+        self.assertIsNone(problem.h)
+
+    def test_only_positive_infinite_rows_are_pruned(self):
+        """Rows with h = nan or -inf reach the QP instead of being hidden."""
+        nv = self.model.nv
+
+        class FixedLimit(mink.Limit):
+            def compute_qp_inequalities(self, configuration, dt):
+                G = np.arange(4.0)[:, None] * np.ones((1, nv))
+                return mink.Constraint(G=G, h=np.array([1.0, np.inf, np.nan, -np.inf]))
+
+        problem = mink.build_ik(self.configuration, [], limits=[FixedLimit()], dt=1.0)
+        assert problem.G is not None and problem.h is not None
+        np.testing.assert_array_equal(problem.h, [1.0, np.nan, -np.inf])
+        np.testing.assert_array_equal(problem.G[:, 0], [0.0, 2.0, 3.0])
+
     def test_default_limits(self):
         """limits=None uses a cached ConfigurationLimit, built once per configuration."""
         explicit = [mink.ConfigurationLimit(self.model)]

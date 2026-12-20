@@ -72,8 +72,15 @@ def _compute_qp_inequalities(
         inequality = limit.compute_qp_inequalities(configuration, dt)
         if not inequality.inactive:
             assert inequality.G is not None and inequality.h is not None
-            G_list.append(inequality.G)
-            h_list.append(inequality.h)
+            # Rows with h = +inf can never bind, so drop them. Keep nan and -inf: they
+            # signal a broken or infeasible limit, which should not be hidden.
+            active = ~np.isposinf(inequality.h)
+            if np.all(active):
+                G_list.append(inequality.G)
+                h_list.append(inequality.h)
+            elif np.any(active):
+                G_list.append(inequality.G[active])
+                h_list.append(inequality.h[active])
     if not G_list:
         return None, None
     return np.vstack(G_list), np.hstack(h_list)

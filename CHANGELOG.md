@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- `build_ik` drops inequality rows with an infinite upper bound, such as those of `CollisionAvoidanceLimit` pairs out of detection range, so the QP solver no longer processes constraints that can never bind.
 - README: the gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
 - Docs: a new banner, made from four gallery images.
 - Tests pass with daqp 0.10.2 and later. `test_penalized_qp_is_robust_to_extreme_penalties` solves its small-penalty reference QP to a tight proximal tolerance, and `test_no_solution_found_throws` uses an infeasible QP instead of one that only older daqp failed to solve.
