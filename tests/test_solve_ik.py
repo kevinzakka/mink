@@ -82,6 +82,20 @@ class TestSolveIK(absltest.TestCase):
         self.assertIsNone(problem.G)
         self.assertIsNone(problem.h)
 
+    def test_only_positive_infinite_rows_are_pruned(self):
+        """Rows with h = nan or -inf reach the QP instead of being hidden."""
+        nv = self.model.nv
+
+        class FixedLimit(mink.Limit):
+            def compute_qp_inequalities(self, configuration, dt):
+                G = np.arange(4.0)[:, None] * np.ones((1, nv))
+                return mink.Constraint(G=G, h=np.array([1.0, np.inf, np.nan, -np.inf]))
+
+        problem = mink.build_ik(self.configuration, [], limits=[FixedLimit()], dt=1.0)
+        assert problem.G is not None and problem.h is not None
+        np.testing.assert_array_equal(problem.h, [1.0, np.nan, -np.inf])
+        np.testing.assert_array_equal(problem.G[:, 0], [0.0, 2.0, 3.0])
+
     def test_default_limits(self):
         """limits=None uses a cached ConfigurationLimit, built once per configuration."""
         explicit = [mink.ConfigurationLimit(self.model)]
