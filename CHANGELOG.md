@@ -13,9 +13,20 @@ All notable changes to this project will be documented in this file.
 
 - README: the gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
 - Docs: a new banner, made from four gallery images.
+- Tests pass with daqp 0.10.2 and later. `test_penalized_qp_is_robust_to_extreme_penalties` solves its small-penalty reference QP to a tight proximal tolerance, and `test_no_solution_found_throws` uses an infeasible QP instead of one that only older daqp failed to solve.
 
 - README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed.
 - `CollisionAvoidanceLimit` broadphase: pairs that pass the bounding-sphere test are now also culled by their world-aligned bounding boxes (from `geom_aabb`) before the narrow-phase `mj_geomDistance`. Spheres are loose around elongated links: on the ALOHA benchmark (1104 pairs) a median of 182 pairs per step reached the narrow phase with none in range, versus 6 now. The constraint is unchanged; the median step is ~1.4x faster on that scene.
+
+### Fixed
+
+- `ConfigurationLimit` now raises `LimitDefinitionError` when `min_distance_from_limits` leaves an empty range for a hinge or slide joint, as it already did for ball joints. Before, the limit was accepted and `solve_ik` later failed with `NoSolutionFound`.
+- `SO3.as_rpy_radians`, `compute_*_radians`, and `SO3.clamp` / `SE3.clamp` now preserve vertical rotations at and near the `±pi/2` pitch poles (#202).
+- `CollisionAvoidanceLimit` now honors `<flag filterparent="disable"/>`. As in MuJoCo, it then keeps geom pairs between parent and child bodies instead of filtering them out (#210).
+- `DofFreezingTask` accepts NumPy index arrays. `np.array([0])` was rejected as empty, and longer arrays raised NumPy's ambiguous truth value error.
+- `FrameTask.set_position_cost` and `set_orientation_cost` (and the `RelativeFrameTask` setters) now update the `position_cost` and `orientation_cost` attributes, which kept their constructor values. A negative orientation cost is now reported as such, not as a position cost.
+- `EqualityConstraintTask` raises `TaskDefinitionError` naming the constraint for equality types other than connect, weld, joint and tendon (the flex types), instead of a bare `KeyError`.
+- `UnsupportedFrame` messages have a space between their two sentences.
 
 ## [1.4.0] - 2026-10-31
 

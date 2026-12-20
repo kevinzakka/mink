@@ -12,6 +12,17 @@ _IDENTITIY_WXYZ = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.float64)
 # Squared-angle cutoff: below this, the closed forms lose precision to
 # subtractive cancellation while the Taylor series remain effectively exact.
 _JACOBIAN_TAYLOR_THRESHOLD_SQUARED = 1e-2
+# Relative half-angle norm threshold for detecting pitch gimbal lock (+-pi/2).
+_GIMBAL_LOCK_TOL = 1e-15
+
+
+def _wrap_pi(angle: float) -> float:
+    """Wrap an angle in [-2*pi, 2*pi] into [-pi, pi]."""
+    if angle > np.pi:
+        return angle - 2.0 * np.pi
+    if angle < -np.pi:
+        return angle + 2.0 * np.pi
+    return angle
 
 
 class RollPitchYaw(NamedTuple):
@@ -124,23 +135,42 @@ class SO3(MatrixLieGroup):
         return mat.reshape(3, 3)
 
     def compute_roll_radians(self) -> float:
-        q0, q1, q2, q3 = self.wxyz
-        return np.arctan2(2 * (q0 * q1 + q2 * q3), 1 - 2 * (q1**2 + q2**2))
+        return self.as_rpy_radians().roll
 
     def compute_pitch_radians(self) -> float:
         q0, q1, q2, q3 = self.wxyz
-        return np.arcsin(2 * (q0 * q2 - q3 * q1))
+        a = np.hypot(q0 + q2, q1 - q3)
+        b = np.hypot(q0 - q2, q1 + q3)
+        return float(2.0 * np.arctan2(a, b) - 0.5 * np.pi)
 
     def compute_yaw_radians(self) -> float:
-        q0, q1, q2, q3 = self.wxyz
-        return np.arctan2(2 * (q0 * q3 + q1 * q2), 1 - 2 * (q2**2 + q3**2))
+        return self.as_rpy_radians().yaw
 
     def as_rpy_radians(self) -> RollPitchYaw:
-        return RollPitchYaw(
-            roll=self.compute_roll_radians(),
-            pitch=self.compute_pitch_radians(),
-            yaw=self.compute_yaw_radians(),
-        )
+        # Direct quaternion-to-ZYX (intrinsic) / XYZ (extrinsic) Euler conversion
+        # (Bernardes & Viollet, 2022). Using half-angle sums/differences avoids
+        # arcsin domain clamping and preserves the physical rotation at pitch = +-pi/2
+        # under the canonical gimbal-lock convention yaw = 0.
+        q0, q1, q2, q3 = self.wxyz
+        a0, a1 = q0 + q2, q1 - q3
+        b0, b1 = q0 - q2, q1 + q3
+        a = float(np.hypot(a0, a1))
+        b = float(np.hypot(b0, b1))
+        pitch = float(2.0 * np.arctan2(a, b) - 0.5 * np.pi)
+        if b <= _GIMBAL_LOCK_TOL * a:
+            # Gimbal lock at pitch = +pi/2: only (roll - yaw) is observable.
+            roll = _wrap_pi(2.0 * float(np.arctan2(a1, a0)))
+            yaw = 0.0
+        elif a <= _GIMBAL_LOCK_TOL * b:
+            # Gimbal lock at pitch = -pi/2: only (roll + yaw) is observable.
+            roll = _wrap_pi(2.0 * float(np.arctan2(b1, b0)))
+            yaw = 0.0
+        else:
+            half_diff = float(np.arctan2(a1, a0))
+            half_sum = float(np.arctan2(b1, b0))
+            roll = _wrap_pi(half_sum + half_diff)
+            yaw = _wrap_pi(half_sum - half_diff)
+        return RollPitchYaw(roll=roll, pitch=pitch, yaw=yaw)
 
     def inverse(self) -> SO3:
         conjugate_wxyz = np.empty(4)
@@ -283,8 +313,9 @@ class SO3(MatrixLieGroup):
         Returns:
             A SO3 within the RPY limits.
         """
+        rpy = self.as_rpy_radians()
         return SO3.from_rpy_radians(
-            roll=np.clip(self.compute_roll_radians(), *roll_radians),
-            pitch=np.clip(self.compute_pitch_radians(), *pitch_radians),
-            yaw=np.clip(self.compute_yaw_radians(), *yaw_radians),
+            roll=float(np.clip(rpy.roll, *roll_radians)),
+            pitch=float(np.clip(rpy.pitch, *pitch_radians)),
+            yaw=float(np.clip(rpy.yaw, *yaw_radians)),
         )
