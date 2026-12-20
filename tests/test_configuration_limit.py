@@ -148,6 +148,32 @@ class TestConfigurationLimit(absltest.TestCase):
         with self.assertRaises(LimitDefinitionError):
             ConfigurationLimit(model, min_distance_from_limits=1.5)
 
+    def test_min_distance_exceeding_range_throws(self):
+        """A margin wider than half a hinge or slide range fails at construction,
+        and the error identifies the joint."""
+        for joint_type in ("hinge", "slide"):
+            for name, expected in (("j", "joint 'j'"), ("", "unnamed joint 1")):
+                with self.subTest(joint_type=joint_type, name=name):
+                    attr = f'name="{name}"' if name else ""
+                    model = mujoco.MjModel.from_xml_string(
+                        f"""
+                        <mujoco>
+                          <compiler angle="radian"/>
+                          <worldbody>
+                            <body>
+                              <joint name="wide" type="hinge" range="-1 1"/>
+                              <joint {attr} type="{joint_type}" range="-0.1 0.1"/>
+                              <geom type="sphere" size=".1" mass=".1"/>
+                            </body>
+                          </worldbody>
+                        </mujoco>
+                        """
+                    )
+                    with self.assertRaisesRegex(LimitDefinitionError, expected):
+                        ConfigurationLimit(model, min_distance_from_limits=0.2)
+                    # A margin of exactly half the range leaves one valid position.
+                    ConfigurationLimit(model, min_distance_from_limits=0.1)
+
     def test_ball_joint_angle_row(self):
         gain = 0.5
         model = mujoco.MjModel.from_xml_string(self._BALL_JOINT_XML)
