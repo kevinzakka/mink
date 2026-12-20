@@ -184,6 +184,7 @@ class CollisionAvoidanceLimit(Limit):
         self.max_num_contacts = len(self.geom_id_pairs)
         self.broadphase = broadphase
         # Tunable per instance; set to 0 to force the broadphase path on any scene.
+        # The box stage runs only when at least this many pairs pass the sphere test.
         self.broadphase_min_pairs = _BROADPHASE_MIN_PAIRS
 
         self._fromto = np.empty(6)

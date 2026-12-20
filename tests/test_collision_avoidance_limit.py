@@ -1,6 +1,7 @@
 """Tests for collision_avoidance_limit.py."""
 
 import itertools
+from unittest import mock
 
 import mujoco
 import numpy as np
@@ -12,6 +13,12 @@ from mink.exceptions import LimitDefinitionError
 from mink.limits import CollisionAvoidanceLimit
 from mink.limits.collision_avoidance_limit import compute_contact_normal_jacobian
 from mink.utils import get_body_geom_ids
+
+
+def _keep_all_boxes(data, near, margin):
+    """Stand-in for the box stage that culls nothing."""
+    del data, margin  # Unused.
+    return np.ones(near.size, dtype=bool)
 
 
 class TestCollisionAvoidanceLimit(absltest.TestCase):
@@ -519,6 +526,8 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
         <mujoco>
           <asset>
             <mesh name="wedge" vertex="0 0 0  .4 0 0  0 .05 0  0 0 .08  .4 .05 .02"/>
+            <hfield name="bumps" nrow="3" ncol="3" size=".2 .2 .05 .02"
+                    elevation="0 .5 0  .5 1 .5  0 .5 0"/>
           </asset>
           <worldbody>
             <body><freejoint/><geom type="capsule" size=".01 .3"/></body>
@@ -526,6 +535,8 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
             <body><freejoint/><geom type="box" size=".3 .02 .01" pos=".1 0 0"/></body>
             <body><freejoint/><geom type="ellipsoid" size=".03 .25 .02"/></body>
             <body><freejoint/><geom type="mesh" mesh="wedge"/></body>
+            <body><freejoint/><geom type="cylinder" size=".02 .25"/></body>
+            <body><freejoint/><geom type="hfield" hfield="bumps"/></body>
           </worldbody>
         </mujoco>
         """
@@ -556,14 +567,11 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
             np.testing.assert_array_equal(ref.G, opt.G)
             np.testing.assert_array_equal(ref.h, opt.h)
 
-            # All pairs are in the sphere-sphere group: count those that pass the
-            # sphere test and compare against the survivors of both stages.
-            xpos = configuration.data.geom_xpos
-            diff = xpos[limit._ss_g1] - xpos[limit._ss_g2]
-            bound = limit._ss_rsum + limit.collision_detection_distance
-            sphere_kept = np.sum(np.einsum("ij,ij->i", diff, diff) <= bound * bound)
+            # Compare against the sphere test alone, with the box stage keeping all.
             survivors = limit._broadphase_survivors(configuration.data)
-            box_culled |= survivors.size < sphere_kept
+            with mock.patch.object(limit, "_boxes_within", _keep_all_boxes):
+                sphere_kept = limit._broadphase_survivors(configuration.data)
+            box_culled |= survivors.size < sphere_kept.size
 
         self.assertTrue(box_culled)
 
