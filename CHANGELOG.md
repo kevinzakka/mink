@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `EqualityConstraintTask` with a dense constraint Jacobian no longer raises `ValueError` when an equality constraint has no active rows, such as a connect between two static bodies.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
