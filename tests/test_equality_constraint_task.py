@@ -192,6 +192,34 @@ class TestEqualityConstraintTask(absltest.TestCase):
         jacobian = task.compute_jacobian(configuration)
         self.assertEqual(jacobian.shape, (12, configuration.nv))
 
+    def test_dense_jacobian_matches_sparse_with_static_connect(self):
+        # Neither end of the connect can move, so it contributes no active rows.
+        xml = """
+        <mujoco>
+          <worldbody>
+            <body name="left_post" pos="-1 0 0"/>
+            <body name="right_post" pos="1 0 0"/>
+            <body>
+              <joint name="slider" type="slide" axis="1 0 0"/>
+              <geom type="box" size="0.1 0.1 0.1"/>
+            </body>
+          </worldbody>
+          <equality>
+            <connect body1="left_post" body2="right_post" anchor="1 0 0"/>
+            <joint joint1="slider" polycoef="0.2 0 0 0 0"/>
+          </equality>
+        </mujoco>
+        """
+        jacobians = []
+        for option in (mujoco.mjtJacobian.mjJAC_SPARSE, mujoco.mjtJacobian.mjJAC_DENSE):
+            model = mujoco.MjModel.from_xml_string(xml)
+            model.opt.jacobian = option
+            task = EqualityConstraintTask(model=model, cost=1.0)
+            jacobians.append(task.compute_jacobian(Configuration(model)))
+        sparse, dense = jacobians
+        self.assertEqual(sparse.shape, (1, 1))
+        np.testing.assert_array_equal(dense, sparse)
+
     def test_tendon_ik_converges_to_coupled_lengths(self):
         # Fixed tendons with coef 1 have length q, and both reference lengths
         # are zero at qpos0, so the equality reduces to q1 = q2.

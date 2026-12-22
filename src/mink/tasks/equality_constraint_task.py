@@ -36,7 +36,9 @@ def _get_dense_constraint_jacobian(
             data.efc_J_colind,
         )
         return efc_J
-    return data.efc_J.reshape((data.nefc, model.nv)).copy()
+    # The buffer may be longer than the active Jacobian; ignore the unused tail.
+    size = data.nefc * model.nv
+    return data.efc_J[:size].reshape((data.nefc, model.nv)).copy()
 
 
 class EqualityConstraintTask(Task):
