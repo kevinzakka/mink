@@ -21,6 +21,12 @@ CollisionPairs = Sequence[CollisionPair]
 # simply looping over the pairs, so we fall back to the linear scan.
 _BROADPHASE_MIN_PAIRS = 16
 
+# Geoms closer than this [m] are treated as touching. The segment between their closest
+# points is then too short to give the contact normal: it has zero length at exact
+# contact, and MuJoCo's convex solver only converges to within mjOption.ccd_tolerance
+# (1e-6 by default).
+_TOUCHING_DISTANCE = 1e-5
+
 
 def compute_contact_normal_jacobian(
     model: mujoco.MjModel,
@@ -40,6 +46,31 @@ def compute_contact_normal_jacobian(
     mujoco.mj_jac(model, data, jac1, None, fromto[:3], geom_bodyid[geom1_id])
     jac2 -= jac1
     return normal @ jac2
+
+
+def _compute_touching_normal(
+    model: mujoco.MjModel, data: mujoco.MjData, geom1_id: int, geom2_id: int
+) -> np.ndarray:
+    """Compute the contact normal, from geom1 to geom2, of two touching geoms.
+
+    The normal is read off the segment between the geoms after moving geom2 away from
+    geom1 by a small fraction of the offset between their centers. The centers of two
+    touching convex geoms lie on opposite sides of the contact plane, so this offset
+    separates them.
+    """
+    xpos = data.geom_xpos[geom2_id]
+    original = xpos.copy()
+    offset = original - data.geom_xpos[geom1_id]
+    fromto = np.empty(6)
+    xpos += 1e-3 * offset
+    # Keep distmax tight: with a large one, mj_geomDistance can return a distant cell of
+    # a height field instead of the closest one.
+    distmax = 2 * (_TOUCHING_DISTANCE + 1e-3 * float(np.linalg.norm(offset)))
+    dist = mujoco.mj_geomDistance(model, data, geom1_id, geom2_id, distmax, fromto)
+    xpos[:] = original
+    normal = fromto[3:] - fromto[:3]
+    mujoco.mju_normalize3(normal)
+    return normal if dist >= 0 else -normal
 
 
 def _is_welded_together(model: mujoco.MjModel, geom_id1: int, geom_id2: int) -> bool:
@@ -367,6 +398,11 @@ class CollisionAvoidanceLimit(Limit):
             else:
                 upper_bound[idx] = relaxation
             sign = -1.0 if dist >= 0 else 1.0
+            if abs(dist) < _TOUCHING_DISTANCE:
+                # jac2 now holds the Jacobian of geom2's contact point relative to
+                # geom1's.
+                row = _compute_touching_normal(model, data, geom1_id, geom2_id) @ jac2
+                sign = -1.0
             coefficient_matrix[idx] = sign * row
         return Constraint(G=coefficient_matrix, h=upper_bound)
 
