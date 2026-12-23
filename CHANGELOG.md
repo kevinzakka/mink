@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `SupportPolygonLimit.from_vertices` merges vertices that differ by rounding, which could cut off part of the support polygon, and rejects collinear points that differ from a line by rounding.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added

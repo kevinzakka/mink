@@ -45,7 +45,12 @@ class TestSupportPolygonLimit(absltest.TestCase):
         for args, kwargs in cases:
             with self.assertRaises(LimitDefinitionError, msg=f"{args} {kwargs}"):
                 SupportPolygonLimit(model, "world", "body", *args, **kwargs)
-        for vertices in ([[0, 0], [1, 0], [2, 0]], [[0, 0, 0]], [[np.inf, 0]]):
+        for vertices in (
+            [[0, 0], [1, 0], [2, 0]],
+            [[0, 0], [0.1, 0.3], [0.3, 0.9]],  # Collinear up to rounding.
+            [[0, 0, 0]],
+            [[np.inf, 0]],
+        ):
             with self.assertRaises(LimitDefinitionError, msg=f"{vertices}"):
                 SupportPolygonLimit.from_vertices(model, "world", "body", vertices)
         with self.assertRaises(InvalidFrame):
@@ -67,6 +72,13 @@ class TestSupportPolygonLimit(absltest.TestCase):
             np.testing.assert_array_equal(
                 np.all(points @ limit.A.T <= limit.b, axis=1), inside
             )
+        triangle = [[0.3, 0.3], [-0.4, -0.1], [-0.1, -0.4]]
+        # 0.1 + 0.2 is one rounding step above 0.3.
+        copied = [*triangle, [0.1 + 0.2, 0.1 + 0.2]]
+        expected = SupportPolygonLimit.from_vertices(model, "world", "body", triangle)
+        limit = SupportPolygonLimit.from_vertices(model, "world", "body", copied)
+        np.testing.assert_allclose(limit.A, expected.A, atol=1e-8)
+        np.testing.assert_allclose(limit.b, expected.b, atol=1e-8)
 
     def test_polygon_moves_with_a_planar_base(self):
         model = mujoco.MjModel.from_xml_string(
