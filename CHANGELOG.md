@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `SO3.normalize` and `SE3.normalize` no longer raise `TypeError` for float32 and integer parameters. The result is float64.
+
 ## [1.5.0] - 2026-12-20
 
 ### Added
