@@ -57,7 +57,8 @@ class Elastic:
         Args:
             task: The task to constrain.
             penalty: Non-negative, finite :math:`\ell_1` penalty. A scalar, or a
-                vector with the dimension of the task error.
+                vector with the dimension of the task error. Use a scalar for
+                :class:`~mink.LookAtTask` and :class:`~mink.AxisAlignTask`.
 
         Raises:
             InvalidConstraint: If the penalty is not a finite, non-negative scalar
@@ -81,12 +82,11 @@ class Elastic:
         Raises:
             InvalidConstraint: If the penalty length does not match the task error.
         """
-        jacobian = self.task.compute_jacobian(configuration)
-        error = self.task.gain * self.task.compute_error(configuration)
+        jacobian, error = self.task._constraint_rows(configuration)
         if self.penalty.ndim == 1 and self.penalty.shape != error.shape:
             raise InvalidConstraint(
-                f"`penalty` has shape {self.penalty.shape} but the task error has "
-                f"shape {error.shape}"
+                f"`penalty` has shape {self.penalty.shape} but the task constrains "
+                f"{error.size} components"
             )
         rho = np.broadcast_to(self.penalty, error.shape)
         if rho.all():

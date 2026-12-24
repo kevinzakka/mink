@@ -88,10 +88,9 @@ def _compute_qp_equalities(
     A_list = []
     b_list = []
     for task in constraints:
-        jacobian = task.compute_jacobian(configuration)
-        feedback = -task.gain * task.compute_error(configuration)
+        jacobian, error = task._constraint_rows(configuration)
         A_list.append(jacobian)
-        b_list.append(feedback)
+        b_list.append(-error)
     return np.vstack(A_list), np.hstack(b_list)
 
 

@@ -106,6 +106,41 @@ class TestLookAtTask(absltest.TestCase):
         angle = np.arccos(np.clip(gaze @ desired, -1.0, 1.0))
         self.assertLess(angle, np.deg2rad(1.0))
 
+    def test_as_constraint(self):
+        """A hard or elastic constraint is the large-cost limit of the soft task."""
+        task = LookAtTask("attachment_site", "site", gain=0.5)
+        task.set_target([0.6, 0.3, 0.7])
+        posture = mink.PostureTask(self.model, cost=1.0)
+        posture.set_target(self.configuration.q + 0.1)
+
+        dt = 1e-2
+        args = (self.configuration, [posture], dt, "daqp")
+        v_hard = mink.solve_ik(*args, constraints=[task])
+        v_elastic = mink.solve_ik(*args, constraints=[mink.Elastic(task)])
+        task.set_cost(1e4)
+        v_soft = mink.solve_ik(self.configuration, [task, posture], dt, "daqp")
+        np.testing.assert_allclose(v_hard, v_soft, atol=1e-4)
+        np.testing.assert_allclose(v_elastic, v_hard, atol=1e-8)
+
+    def test_yielding_constraint_is_continuous(self):
+        """A tiny target change must not change the step of a yielding constraint."""
+        frame = self.configuration.get_transform_frame_to_world(
+            "attachment_site", "site"
+        )
+        posture = mink.PostureTask(self.model, cost=1.0)
+        posture.set_target(self.configuration.q + 0.3)
+        v = []
+        for x in (-1e-8, 1e-8):
+            task = LookAtTask("attachment_site", "site")
+            task.set_target(frame @ np.array([x, 0.5, 1.0]))
+            elastic = mink.Elastic(task, penalty=0.1)
+            v.append(
+                mink.solve_ik(
+                    self.configuration, [posture], 1.0, "daqp", constraints=[elastic]
+                )
+            )
+        np.testing.assert_allclose(v[0], v[1], atol=1e-6)
+
 
 if __name__ == "__main__":
     absltest.main()
