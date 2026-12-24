@@ -20,6 +20,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Wheels: cibuildwheel 4.3.5 builds CPython 3.15 wheels, and the package lists Python 3.15.
+- CI: tests, pyright and ty also run on Python 3.15, with uv 0.13.7 (0.9.14 only knew a 3.15 alpha). The lock resolves numpy 2.5 and scipy 1.18, the first with 3.15 wheels, for Python 3.15 only.
 - Docs: a new banner, made from four gallery images.
 - Tests pass with daqp 0.10.2 and later. `test_penalized_qp_is_robust_to_extreme_penalties` solves its small-penalty reference QP to a tight proximal tolerance, and `test_no_solution_found_throws` uses an infeasible QP instead of one that only older daqp failed to solve.
 - README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed. The gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
