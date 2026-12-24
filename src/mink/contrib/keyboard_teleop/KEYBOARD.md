@@ -47,22 +47,21 @@ Features:
 
 ## Example Usage
 To use the `TeleopMocap` class, instantiate it and pass the `mjData`.  
-Pass the `key_callback_data` method as a `key_callback` in the mujoco viewer.  
-Call the `auto_key_move()` in the viewer loop.
+Pass the instance as the `key_callback` of the mujoco viewer and call `auto_key_move()` in the viewer loop.
 
 ```python
-import mink
+from mink.contrib import TeleopMocap
 ...
 data = MjData(model)
 ...
 # Initialize the key callback handler
-key_callback = mink.TeleopMocap(data)
+key_callback = TeleopMocap(data)
 
 # Pass the key callback function into the viewer
 with mujoco.viewer.launch_passive(
     model=model, data=data, 
     show_left_ui=False, show_right_ui=False, 
-    key_callback=key_callback.key_callback_data
+    key_callback=key_callback
 ) as viewer:
     while viewer.is_running():
         ...
