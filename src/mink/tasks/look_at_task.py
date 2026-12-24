@@ -7,7 +7,7 @@ import numpy.typing as npt
 
 from ..configuration import Configuration
 from ..exceptions import InvalidTarget, TargetNotSet, TaskDefinitionError
-from ..lie.utils import get_epsilon, skew
+from ..lie.utils import get_epsilon, orthogonal_basis, skew
 from .task import Task
 
 
@@ -223,3 +223,12 @@ class LookAtTask(Task):
     ) -> tuple[np.ndarray, np.ndarray, float]:
         error, jacobian = self._error_and_jacobian(configuration)
         return self._weighted_residual(error, jacobian)
+
+    def _constraint_rows(
+        self, configuration: Configuration
+    ) -> tuple[np.ndarray, np.ndarray]:
+        # To first order, no motion changes the error along the target direction d, so
+        # that component would make the constraint infeasible. Keep the two others.
+        error, jacobian = self._error_and_jacobian(configuration)
+        tangent = orthogonal_basis(self.axis - error, self.axis)
+        return tangent @ jacobian, self.gain * (tangent @ error)

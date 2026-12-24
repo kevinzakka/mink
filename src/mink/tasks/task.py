@@ -147,6 +147,15 @@ class Task(BaseTask):
         mu = self.lm_damping * float(weighted_error @ weighted_error)
         return weighted_jacobian, weighted_error, mu
 
+    def _constraint_rows(
+        self, configuration: Configuration
+    ) -> tuple[np.ndarray, np.ndarray]:
+        r"""Jacobian :math:`J` and scaled error :math:`\alpha e` of the equality rows
+        :math:`J \Delta q = -\alpha e` that impose the task as a constraint."""
+        jacobian = self.compute_jacobian(configuration)
+        error = self.gain * self.compute_error(configuration)
+        return jacobian, error
+
     def compute_qp_objective(self, configuration: Configuration) -> Objective:
         r"""Compute the matrix-vector pair :math:`(H, c)` of the QP objective.
 

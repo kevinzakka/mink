@@ -552,6 +552,11 @@ first-order equality rows rather than as a quadratic penalty:
 
 The QP backend enforces these rows exactly.
 
+The error of :class:`~mink.LookAtTask` and :class:`~mink.AxisAlignTask` has a
+component along the target direction that no motion changes to first order. For
+these tasks, :math:`A` and :math:`b` only contain the two components orthogonal to
+that direction.
+
 .. note::
 
    **Naming.** This mechanism is independent of
