@@ -89,7 +89,7 @@ class SE3(MatrixLieGroup):
 
     @classmethod
     def from_mocap_id(cls, data: mujoco.MjData, mocap_id: int) -> SE3:
-        # NOTE: MuJoCo leaves mocap_quat as the user set it and normalizes it on use.
+        # MuJoCo does not normalize mocap_quat in place.
         return SE3.from_rotation_and_translation(
             rotation=SO3(data.mocap_quat[mocap_id]).normalize(),
             translation=data.mocap_pos[mocap_id],

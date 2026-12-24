@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
-- `SE3.from_mocap_id` and `SE3.from_mocap_name` now normalize the mocap quaternion, as MuJoCo does when it computes the pose of the body. Before, a target with `data.mocap_quat[i] = [1, 1, 0, 0]` gave a transform that is not rigid, and a `FrameTask` tracking it could diverge or stop centimeters away from the body.
+- `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.
 
 ## [1.5.0] - 2026-12-20
 

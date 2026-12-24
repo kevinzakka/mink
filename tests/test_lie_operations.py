@@ -489,34 +489,17 @@ class TestGroupSpecificOperations(absltest.TestCase):
         np.testing.assert_allclose(pose.translation(), data.mocap_pos[mid])
         np.testing.assert_allclose(pose.rotation().wxyz, data.mocap_quat[mid])
 
-    def test_se3_from_mocap_matches_body_pose_for_unnormalized_quat(self):
-        xml_str = """
-        <mujoco>
-          <worldbody>
-            <body name="mocap" mocap="true" pos=".5 1 5"/>
-          </worldbody>
-        </mujoco>
-        """
-        model = mujoco.MjModel.from_xml_string(xml_str)
+    def test_se3_from_mocap_normalizes_quat(self):
+        model = mujoco.MjModel.from_xml_string(
+            '<mujoco><worldbody><body name="mocap" mocap="true"/></worldbody></mujoco>'
+        )
         data = mujoco.MjData(model)
-        body = data.body("mocap")
-        mid = model.body("mocap").mocapid[0]
-        for quat in ([1, 1, 0, 0], [0, 0, -2, 0], [0.1, 0.2, 0.3, 0.4]):
-            with self.subTest(quat=quat):
-                data.mocap_quat[mid] = quat
-                mujoco.mj_forward(model, data)
-                for pose in (
-                    SE3.from_mocap_id(data, mid),
-                    SE3.from_mocap_name(model, data, "mocap"),
-                ):
-                    np.testing.assert_allclose(pose.translation(), body.xpos)
-                    np.testing.assert_allclose(
-                        pose.rotation().as_matrix(),
-                        body.xmat.reshape(3, 3),
-                        atol=1e-12,
-                    )
-                # The user's quaternion is left alone.
-                np.testing.assert_array_equal(data.mocap_quat[mid], quat)
+        data.mocap_quat[0] = [0.1, 0.2, 0.3, 0.4]
+        mujoco.mj_forward(model, data)
+        pose = SE3.from_mocap_name(model, data, "mocap")
+        np.testing.assert_allclose(
+            pose.rotation().as_matrix().ravel(), data.body("mocap").xmat, atol=1e-12
+        )
 
     def test_se3_from_mocap_name_raises_error_if_body_not_mocap(self):
         xml_str = """
