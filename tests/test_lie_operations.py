@@ -630,6 +630,17 @@ class TestHashAndSetMembership(absltest.TestCase):
         s = {a, b, c}
         assert len(s) == 2
 
+    def test_equal_poses_have_equal_hashes(self):
+        # Inversion yields -0.0 components, which compare equal to 0.0.
+        pairs = [
+            (SO3.from_z_radians(0.5).inverse(), SO3.from_z_radians(-0.5)),
+            (SE3.identity().inverse(), SE3.identity()),
+            (SO3(wxyz=np.array([1, 0, 0, 0], np.float32)), SO3.identity()),
+        ]
+        for a, b in pairs:
+            assert a == b
+            assert hash(a) == hash(b)
+
 
 @absltest.skipIf(_native is None, "native extension is unavailable")
 class TestNativeTaskKernels(absltest.TestCase):
