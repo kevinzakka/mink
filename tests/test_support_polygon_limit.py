@@ -45,7 +45,12 @@ class TestSupportPolygonLimit(absltest.TestCase):
         for args, kwargs in cases:
             with self.assertRaises(LimitDefinitionError, msg=f"{args} {kwargs}"):
                 SupportPolygonLimit(model, "world", "body", *args, **kwargs)
-        for vertices in ([[0, 0], [1, 0], [2, 0]], [[0, 0, 0]], [[np.inf, 0]]):
+        for vertices in (
+            [[0, 0], [1, 0], [2, 0]],
+            [[0, 0], [0.1, 0.3], [0.3, 0.9]],  # Collinear up to rounding.
+            [[0, 0, 0]],
+            [[np.inf, 0]],
+        ):
             with self.assertRaises(LimitDefinitionError, msg=f"{vertices}"):
                 SupportPolygonLimit.from_vertices(model, "world", "body", vertices)
         with self.assertRaises(InvalidFrame):
@@ -59,8 +64,13 @@ class TestSupportPolygonLimit(absltest.TestCase):
         square = np.array([[0.2, 0.2], [-0.2, 0.2], [-0.2, -0.2], [0.2, -0.2]])
         points = np.random.default_rng(0).uniform(-0.3, 0.3, (200, 2))
         inside = np.all(np.abs(points) <= 0.2, axis=1)
-        # Either winding, with an interior point and repeated vertices.
-        for vertices in (square, square[::-1], np.vstack([square, [0, 0]] * 2)):
+        # Either winding, with an interior point and exact or rounded copies.
+        for vertices in (
+            square,
+            square[::-1],
+            np.vstack([square, [0, 0]] * 2),
+            np.vstack([square, np.nextafter(square, 1)]),
+        ):
             limit = SupportPolygonLimit.from_vertices(model, "world", "body", vertices)
             self.assertEqual(limit.A.shape, (4, 2))
             np.testing.assert_allclose(np.linalg.norm(limit.A, axis=1), 1.0)

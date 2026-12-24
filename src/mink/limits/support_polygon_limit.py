@@ -18,7 +18,12 @@ def _convex_hull_halfspaces(vertices: np.ndarray) -> tuple[np.ndarray, np.ndarra
     Uses Andrew's monotone chain. Each row of ``A`` is a unit outward normal, so
     ``b - A p`` is the distance from ``p`` to each edge's line.
     """
-    pts = np.unique(vertices, axis=0)
+    # Round to 1 nm to merge vertices that differ only by floating-point error.
+    pts = np.unique(np.round(vertices, 9), axis=0)
+    if np.linalg.matrix_rank(pts - pts[0], tol=1e-6) < 2:
+        raise LimitDefinitionError(
+            "SupportPolygonLimit vertices must contain at least 3 non-collinear points"
+        )
     pts = pts[np.lexsort((pts[:, 1], pts[:, 0]))]
 
     def cross(o: np.ndarray, a: np.ndarray, b: np.ndarray) -> float:
@@ -35,10 +40,6 @@ def _convex_hull_halfspaces(vertices: np.ndarray) -> tuple[np.ndarray, np.ndarra
             upper.pop()
         upper.append(p)
     hull = np.array(lower[:-1] + upper[:-1])  # Counter-clockwise.
-    if len(hull) < 3:
-        raise LimitDefinitionError(
-            "SupportPolygonLimit vertices must contain at least 3 non-collinear points"
-        )
 
     edges = np.roll(hull, -1, axis=0) - hull
     # For a counter-clockwise polygon, (dy, -dx) is the outward normal of an edge.

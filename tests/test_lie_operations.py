@@ -162,6 +162,15 @@ class TestGroupSpecificOperations(absltest.TestCase):
         # Make sure different types are properly handled.
         self.assertNotEqual(SO3.identity(), 5)
 
+    def test_normalize_accepts_float32_and_integer_parameters(self):
+        expected = np.array([1, 2, 3, 4]) / np.sqrt(30)
+        for dtype in (np.float32, np.int64):
+            with self.subTest(dtype=dtype):
+                rotation = SO3(np.array([1, 2, 3, 4], dtype=dtype)).normalize()
+                np.testing.assert_allclose(rotation.wxyz, expected)
+                pose = SE3(np.array([1, 2, 3, 4, 5, 6, 7], dtype=dtype)).normalize()
+                np.testing.assert_allclose(pose.wxyz_xyz, [*expected, 5, 6, 7])
+
     def test_so3_log_preserves_tiny_rotations(self):
         axis = np.array([3.0, -4.0, 2.0], dtype=np.float64)
         axis /= np.linalg.norm(axis)

@@ -178,7 +178,7 @@ class SO3(MatrixLieGroup):
         return SO3(wxyz=conjugate_wxyz)
 
     def normalize(self) -> SO3:
-        normalized_wxyz = np.array(self.wxyz)
+        normalized_wxyz = np.array(self.wxyz, dtype=np.float64)
         mujoco.mju_normalize4(normalized_wxyz)
         return SO3(wxyz=normalized_wxyz)
 
