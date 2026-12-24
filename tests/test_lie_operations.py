@@ -162,6 +162,15 @@ class TestGroupSpecificOperations(absltest.TestCase):
         # Make sure different types are properly handled.
         self.assertNotEqual(SO3.identity(), 5)
 
+    def test_normalize_accepts_float32_and_integer_parameters(self):
+        expected = np.array([1, 2, 3, 4]) / np.sqrt(30)
+        for dtype in (np.float32, np.int64):
+            with self.subTest(dtype=dtype):
+                rotation = SO3(np.array([1, 2, 3, 4], dtype=dtype)).normalize()
+                np.testing.assert_allclose(rotation.wxyz, expected)
+                pose = SE3(np.array([1, 2, 3, 4, 5, 6, 7], dtype=dtype)).normalize()
+                np.testing.assert_allclose(pose.wxyz_xyz, [*expected, 5, 6, 7])
+
     def test_so3_log_preserves_tiny_rotations(self):
         axis = np.array([3.0, -4.0, 2.0], dtype=np.float64)
         axis /= np.linalg.norm(axis)
@@ -282,6 +291,75 @@ class TestGroupSpecificOperations(absltest.TestCase):
         self.assertAlmostEqual(clamped_rpy.roll, original_rpy.roll)
         self.assertAlmostEqual(clamped_rpy.pitch, original_rpy.pitch)
         self.assertAlmostEqual(clamped_rpy.yaw, np.pi)
+
+    def test_so3_rpy_and_clamp_at_vertical_poles(self):
+        # Exact vertical rotation from issue #202 (pitch = +pi/2, roll - yaw = +pi/2).
+        R = np.array(
+            [[0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]], dtype=np.float64
+        )
+        rot = SO3.from_matrix(R)
+        for sign in (1.0, -1.0):
+            signed_rot = SO3(wxyz=sign * rot.wxyz)
+            rpy = signed_rot.as_rpy_radians()
+            self.assertEqual(rpy.roll, signed_rot.compute_roll_radians())
+            self.assertEqual(rpy.pitch, signed_rot.compute_pitch_radians())
+            self.assertEqual(rpy.yaw, signed_rot.compute_yaw_radians())
+            self.assertAlmostEqual(rpy.pitch, 0.5 * np.pi, places=15)
+            self.assertEqual(rpy.yaw, 0.0)
+            np.testing.assert_allclose(
+                SO3.from_rpy_radians(*rpy).as_matrix(), R, rtol=0.0, atol=1e-14
+            )
+            np.testing.assert_allclose(
+                signed_rot.clamp().as_matrix(), R, rtol=0.0, atol=1e-14
+            )
+
+        # Sweep both poles, arbitrary angles, near-pole offsets, and both quaternion signs.
+        for pitch_sign in (1.0, -1.0):
+            for offset in (0.0, 1e-16, 1e-15, 1e-12, 1e-8, 1e-5, 1e-3):
+                pitch = pitch_sign * (0.5 * np.pi - offset)
+                for roll0 in (-np.pi, -0.75 * np.pi, -0.5 * np.pi, 0.0, 0.4, np.pi):
+                    for yaw0 in (-0.9 * np.pi, -0.25 * np.pi, 0.0, 0.5 * np.pi, 1.2):
+                        target = SO3.from_rpy_radians(roll0, pitch, yaw0)
+                        for q_sign in (1.0, -1.0):
+                            candidate = SO3(wxyz=q_sign * target.wxyz)
+                            rpy = candidate.as_rpy_radians()
+                            self.assertEqual(rpy.roll, candidate.compute_roll_radians())
+                            self.assertEqual(
+                                rpy.pitch, candidate.compute_pitch_radians()
+                            )
+                            self.assertEqual(rpy.yaw, candidate.compute_yaw_radians())
+                            np.testing.assert_allclose(
+                                SO3.from_rpy_radians(*rpy).as_matrix(),
+                                target.as_matrix(),
+                                rtol=0.0,
+                                atol=1e-14,
+                            )
+                            np.testing.assert_allclose(
+                                candidate.clamp().as_matrix(),
+                                target.as_matrix(),
+                                rtol=0.0,
+                                atol=1e-14,
+                            )
+
+    def test_se3_clamp_at_vertical_poles(self):
+        R_pos = np.array(
+            [[0.0, 1.0, 0.0], [0.0, 0.0, -1.0], [-1.0, 0.0, 0.0]], dtype=np.float64
+        )
+        R_neg = np.array(
+            [[0.0, -1.0, 0.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]], dtype=np.float64
+        )
+        translation = np.array([0.25, -0.5, 1.75], dtype=np.float64)
+        for pitch_sign, R in ((1.0, R_pos), (-1.0, R_neg)):
+            rot = SO3.from_matrix(R)
+            self.assertAlmostEqual(
+                rot.compute_pitch_radians(), pitch_sign * 0.5 * np.pi, places=15
+            )
+            pose = SE3.from_rotation_and_translation(rot, translation)
+            clamped = pose.clamp()
+            np.testing.assert_allclose(
+                clamped.as_matrix(), pose.as_matrix(), rtol=0.0, atol=1e-14
+            )
+            np.testing.assert_allclose(clamped.translation(), translation)
 
     # SE3.
 
@@ -419,6 +497,18 @@ class TestGroupSpecificOperations(absltest.TestCase):
         mid = model.body("mocap").mocapid[0]
         np.testing.assert_allclose(pose.translation(), data.mocap_pos[mid])
         np.testing.assert_allclose(pose.rotation().wxyz, data.mocap_quat[mid])
+
+    def test_se3_from_mocap_normalizes_quat(self):
+        model = mujoco.MjModel.from_xml_string(
+            '<mujoco><worldbody><body name="mocap" mocap="true"/></worldbody></mujoco>'
+        )
+        data = mujoco.MjData(model)
+        data.mocap_quat[0] = [0.1, 0.2, 0.3, 0.4]
+        mujoco.mj_forward(model, data)
+        pose = SE3.from_mocap_name(model, data, "mocap")
+        np.testing.assert_allclose(
+            pose.rotation().as_matrix().ravel(), data.body("mocap").xmat, atol=1e-12
+        )
 
     def test_se3_from_mocap_name_raises_error_if_body_not_mocap(self):
         xml_str = """

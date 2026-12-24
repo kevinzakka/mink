@@ -81,6 +81,7 @@ The [documentation](https://kevinzakka.github.io/mink/) explains tasks, limits, 
 * Joint position and velocity limits (`ConfigurationLimit`, `VelocityLimit`)
 * Velocity limits on a floating base (`FreeJointVelocityLimit`)
 * Collision avoidance between pairs of geoms (`CollisionAvoidanceLimit`)
+* Static stability, keeping the center of mass over a support polygon (`SupportPolygonLimit`)
 
 **Constraints.** mink applies constraints as equalities.
 
@@ -121,8 +122,8 @@ If you use mink in your research, cite it as follows:
   author = {Zakka, Kevin},
   title = {{Mink: Python inverse kinematics based on MuJoCo}},
   year = {2026},
-  month = oct,
-  version = {1.4.0},
+  month = dec,
+  version = {1.5.0},
   url = {https://github.com/kevinzakka/mink},
   license = {Apache-2.0}
 }

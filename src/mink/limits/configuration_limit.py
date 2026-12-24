@@ -66,6 +66,14 @@ class ConfigurationLimit(Limit):
                 continue
             lower[padr : padr + qpos_dim] = jnt_range[0] + min_distance_from_limits
             upper[padr : padr + qpos_dim] = jnt_range[1] - min_distance_from_limits
+            if lower[padr] > upper[padr]:
+                name = model.joint(jnt).name
+                joint = f"joint '{name}'" if name else f"unnamed joint {jnt}"
+                raise LimitDefinitionError(
+                    f"{self.__class__.__name__} min_distance_from_limits="
+                    f"{min_distance_from_limits} leaves an empty range for {joint} "
+                    f"with range [{jnt_range[0]:g}, {jnt_range[1]:g}]"
+                )
             jnt_dim = dof_width(jnt_type)
             jnt_id = model.jnt_dofadr[jnt]
             index_list.extend(range(jnt_id, jnt_id + jnt_dim))

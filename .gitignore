@@ -20,3 +20,4 @@ build/
 
 # Vendored toolpath for the engraving example (a global ``*.npy`` rule hides it).
 !examples/mujoco_M_toolpath.npy
+MUJOCO_LOG.TXT

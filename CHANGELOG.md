@@ -4,19 +4,38 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.
+- `SupportPolygonLimit.from_vertices` merges vertices that differ only by rounding, which could cut off part of the polygon, and rejects nearly collinear points.
+- `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.
+
+## [1.5.0] - 2026-12-20
+
 ### Added
 
+- `SupportPolygonLimit`: a static stability limit that keeps the center of mass at least a margin inside a convex support polygon given in a body, geom or site frame's xy plane. By default a violated edge asks the center of mass back inside; `clamp_violated=True` only forbids it from getting worse, so the QP stays feasible.
 - `humanoid_h2_bookshelf.py`: a Unitree H2 with Sharpa Wave hands braces on a shelf, looks at a book and reaches for it, with a floating base, planted feet and a center-of-mass task.
 - `arm_aloha_pour.py`: an ALOHA pours from a bottle into a cup, with the bottle placed by a `RelativeFrameTask` relative to the cup's gripper.
 
 ### Changed
 
-- README: the gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
 - Wheels: cibuildwheel 4.3.5 builds CPython 3.15 wheels, and the package lists Python 3.15.
 - CI: tests, pyright and ty also run on Python 3.15, with uv 0.13.7 (0.9.14 only knew a 3.15 alpha). The lock resolves numpy 2.5 and scipy 1.18, the first with 3.15 wheels, for Python 3.15 only.
 - Docs: a new banner, made from four gallery images.
+- Tests pass with daqp 0.10.2 and later. `test_penalized_qp_is_robust_to_extreme_penalties` solves its small-penalty reference QP to a tight proximal tolerance, and `test_no_solution_found_throws` uses an infeasible QP instead of one that only older daqp failed to solve.
+- README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed. The gallery reflows on narrow screens instead of shrinking, and each image carries its own caption.
+- `CollisionAvoidanceLimit` broadphase: pairs that pass the bounding-sphere test are now also culled by their world-aligned bounding boxes (from `geom_aabb`) before the narrow-phase `mj_geomDistance`. Spheres are loose around elongated links: on the ALOHA benchmark (1104 pairs) a median of 182 pairs per step reached the narrow phase with none in range, versus 6 now. The constraint is unchanged; the median step is ~1.3x faster on that scene.
 
-- README: new gallery of staged mink solutions, a rewritten introduction and quickstart, and a corrected feature list. Floating-base limits now point to `FreeJointVelocityLimit`, and broken example links are fixed.
+### Fixed
+
+- `ConfigurationLimit` now raises `LimitDefinitionError` when `min_distance_from_limits` leaves an empty range for a hinge or slide joint, as it already did for ball joints. Before, the limit was accepted and `solve_ik` later failed with `NoSolutionFound`.
+- `SO3.as_rpy_radians`, `compute_*_radians`, and `SO3.clamp` / `SE3.clamp` now preserve vertical rotations at and near the `±pi/2` pitch poles (#202).
+- `CollisionAvoidanceLimit` now honors `<flag filterparent="disable"/>`. As in MuJoCo, it then keeps geom pairs between parent and child bodies instead of filtering them out (#210).
+- `DofFreezingTask` accepts NumPy index arrays. `np.array([0])` was rejected as empty, and longer arrays raised NumPy's ambiguous truth value error.
+- `FrameTask.set_position_cost` and `set_orientation_cost` (and the `RelativeFrameTask` setters) now update the `position_cost` and `orientation_cost` attributes, which kept their constructor values. A negative orientation cost is now reported as such, not as a position cost.
+- `EqualityConstraintTask` raises `TaskDefinitionError` naming the constraint for equality types other than connect, weld, joint and tendon (the flex types), instead of a bare `KeyError`.
+- `UnsupportedFrame` messages have a space between their two sentences.
 
 ## [1.4.0] - 2026-10-31
 

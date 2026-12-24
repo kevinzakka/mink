@@ -36,6 +36,7 @@ as the quickstart.
       - Velocity bounds (:class:`~mink.VelocityLimit`)
       - Free-joint velocity bounds (:class:`~mink.FreeJointVelocityLimit`)
       - Collision avoidance (:class:`~mink.CollisionAvoidanceLimit`)
+      - Static stability (:class:`~mink.SupportPolygonLimit`)
 
 Internally, tasks become quadratic objectives in the QP and limits become
 inequality constraints.
@@ -269,6 +270,33 @@ below with the geoms relevant to your robot:
    prevent other motion. Start with conservative (larger) minimum distances
    and reduce them as needed.
 
+Static Stability
+----------------
+
+:class:`~mink.SupportPolygonLimit` keeps the center of mass above a convex
+support polygon, at least a margin inside every edge. The polygon is given in the
+xy plane of a frame whose z axis points against gravity: the world frame for a
+robot standing on its feet, or a site on a wheeled base, which carries the polygon
+along as it drives:
+
+.. code:: python
+
+   from mink import SupportPolygonLimit
+
+   # Corners of the feet in the world frame, in any order.
+   support_limit = SupportPolygonLimit.from_vertices(
+       model,
+       frame_name="world",
+       frame_type="body",
+       vertices=foot_corners_xy,
+       margin=0.03,
+   )
+
+   limits = [ConfigurationLimit(model), support_limit]
+
+The polygon is fixed at construction. When the feet move, build a new limit from
+the new contacts.
+
 Recall the self-collision visible in the first video on this page. Without
 collision avoidance, nullspace drift and singularity-induced motion can drive
 geometries into contact. With it, the solver maintains the minimum separation
@@ -434,6 +462,7 @@ When to Use What
 - :class:`~mink.VelocityLimit`, for smooth, rate-limited motion.
 - :class:`~mink.CollisionAvoidanceLimit`, when self-collision or environment
   collision is possible.
+- :class:`~mink.SupportPolygonLimit`, when a standing robot must not tip over.
 - :class:`~mink.DofFreezingTask` (via ``constraints``), when selected joints
   must not move.
 - :class:`~mink.Elastic` (via ``constraints``), when a task should be tracked

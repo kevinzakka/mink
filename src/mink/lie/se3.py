@@ -89,8 +89,9 @@ class SE3(MatrixLieGroup):
 
     @classmethod
     def from_mocap_id(cls, data: mujoco.MjData, mocap_id: int) -> SE3:
+        # MuJoCo does not normalize mocap_quat in place.
         return SE3.from_rotation_and_translation(
-            rotation=SO3(data.mocap_quat[mocap_id]),
+            rotation=SO3(data.mocap_quat[mocap_id]).normalize(),
             translation=data.mocap_pos[mocap_id],
         )
 
@@ -140,7 +141,7 @@ class SE3(MatrixLieGroup):
         return SE3(wxyz_xyz=inverse_wxyz_xyz)
 
     def normalize(self) -> SE3:
-        normalized_wxyz_xyz = np.array(self.wxyz_xyz)
+        normalized_wxyz_xyz = np.array(self.wxyz_xyz, dtype=np.float64)
         mujoco.mju_normalize4(normalized_wxyz_xyz[:4])
         return SE3(wxyz_xyz=normalized_wxyz_xyz)
 

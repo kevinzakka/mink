@@ -1,6 +1,7 @@
 """Tests for collision_avoidance_limit.py."""
 
 import itertools
+from unittest import mock
 
 import mujoco
 import numpy as np
@@ -12,6 +13,12 @@ from mink.exceptions import LimitDefinitionError
 from mink.limits import CollisionAvoidanceLimit
 from mink.limits.collision_avoidance_limit import compute_contact_normal_jacobian
 from mink.utils import get_body_geom_ids
+
+
+def _keep_all_boxes(data, near, margin):
+    """Stand-in for the box stage that culls nothing."""
+    del data, margin  # Unused.
+    return np.ones(near.size, dtype=bool)
 
 
 class TestCollisionAvoidanceLimit(absltest.TestCase):
@@ -119,6 +126,42 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
             collision_detection_distance=1.0,
         )
         self.assertCountEqual(limit.geom_id_pairs, [(floor, torso), (floor, arm)])
+
+    def test_parent_child_filter_follows_filterparent_flag(self):
+        xml_str = """
+        <mujoco>
+          <worldbody>
+            <body name="base">
+              <geom name="base" type="box" size=".05 .05 .05"/>
+              <body name="link1" pos="0 0 .1">
+                <joint axis="0 1 0"/>
+                <geom name="link1" type="capsule" fromto="0 0 0 0 0 .3" size=".03"/>
+                <body name="link2" pos="0 0 .3">
+                  <joint axis="0 1 0"/>
+                  <geom name="link2" type="capsule" fromto="0 0 0 0 0 .3" size=".03"/>
+                  <body pos="0 0 .3">
+                    <geom name="tool" type="box" size=".08 .02 .02"/>
+                  </body>
+                </body>
+              </body>
+            </body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml_str)
+        base, link1, link2, tool = (
+            model.geom(n).id for n in ("base", "link1", "link2", "tool")
+        )
+        geom_pairs = [(["link1"], ["link2", "tool"]), (["base"], ["tool"])]
+
+        limit = CollisionAvoidanceLimit(model, geom_pairs)
+        self.assertCountEqual(limit.geom_id_pairs, [(base, tool)])
+
+        model.opt.disableflags |= mujoco.mjtDisableBit.mjDSBL_FILTERPARENT
+        limit = CollisionAvoidanceLimit(model, geom_pairs)
+        self.assertCountEqual(
+            limit.geom_id_pairs, [(base, tool), (link1, link2), (link1, tool)]
+        )
 
     def test_dimensions(self):
         g1 = get_body_geom_ids(self.model, self.model.body("wrist_2_link").id)
@@ -475,6 +518,110 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
 
         # Ensure the test actually exercised the culling branch (not vacuously equal).
         self.assertTrue(culled_at_least_once)
+
+    def test_broadphase_box_stage_matches_unfiltered(self):
+        """Elongated geoms that pass the sphere test but whose bounding boxes are out
+        of range are culled, and (G, h) still match the unfiltered scan."""
+        xml_str = """
+        <mujoco>
+          <asset>
+            <mesh name="wedge" vertex="0 0 0  .4 0 0  0 .05 0  0 0 .08  .4 .05 .02"/>
+            <hfield name="bumps" nrow="3" ncol="3" size=".2 .2 .05 .02"
+                    elevation="0 .5 0  .5 1 .5  0 .5 0"/>
+          </asset>
+          <worldbody>
+            <body><freejoint/><geom type="capsule" size=".01 .3"/></body>
+            <body><freejoint/><geom type="capsule" size=".02 .2" euler="0 1 0"/></body>
+            <body><freejoint/><geom type="box" size=".3 .02 .01" pos=".1 0 0"/></body>
+            <body><freejoint/><geom type="ellipsoid" size=".03 .25 .02"/></body>
+            <body><freejoint/><geom type="mesh" mesh="wedge"/></body>
+            <body><freejoint/><geom type="cylinder" size=".02 .25"/></body>
+            <body><freejoint/><geom type="hfield" hfield="bumps"/></body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml_str)
+        configuration = Configuration(model)
+        geoms = list(range(model.ngeom))
+        limit = CollisionAvoidanceLimit(
+            model=model,
+            geom_pairs=[(geoms, geoms)],
+            collision_detection_distance=0.05,
+        )
+        limit.broadphase_min_pairs = 0
+
+        rng = np.random.RandomState(0)
+        box_culled = False
+        for _ in range(200):
+            q = np.zeros((model.nbody - 1, 7))
+            q[:, :3] = rng.uniform(-0.3, 0.3, size=(model.nbody - 1, 3))
+            q[:, 3:] = rng.normal(size=(model.nbody - 1, 4))
+            q[:, 3:] /= np.linalg.norm(q[:, 3:], axis=1, keepdims=True)
+            configuration.update(q.ravel())
+
+            limit.broadphase = False
+            ref = limit.compute_qp_inequalities(configuration, dt=1e-2)
+            limit.broadphase = True
+            opt = limit.compute_qp_inequalities(configuration, dt=1e-2)
+
+            np.testing.assert_array_equal(ref.G, opt.G)
+            np.testing.assert_array_equal(ref.h, opt.h)
+
+            # Compare against the sphere test alone, with the box stage keeping all.
+            survivors = limit._broadphase_survivors(configuration.data)
+            with mock.patch.object(limit, "_boxes_within", _keep_all_boxes):
+                sphere_kept = limit._broadphase_survivors(configuration.data)
+            box_culled |= survivors.size < sphere_kept.size
+
+        self.assertTrue(box_culled)
+
+    def test_broadphase_box_stage_keeps_pair_near_offset_mesh(self):
+        """The box stage accounts for a mesh whose geom_aabb is off-center: a
+        sphere within range of the far end of an L-shaped mesh is not culled."""
+        L = np.array([[0, 0, 0], [0.4, 0, 0], [0.4, 0.05, 0]])
+        L = np.vstack([L, [[0.05, 0.05, 0], [0.05, 0.4, 0], [0, 0.4, 0]]])
+        L = np.vstack([L, L + [0, 0, 0.05]])
+        xml_str = f"""
+        <mujoco>
+          <asset><mesh name="L" vertex="{" ".join(map(str, L.ravel()))}"/></asset>
+          <worldbody>
+            <body><freejoint/><geom type="mesh" mesh="L"/></body>
+            <body><freejoint/><geom type="sphere" size=".01"/></body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml_str)
+        self.assertGreater(np.abs(model.geom_aabb[0, :3]).max(), 0.04)
+
+        # Align the mesh geom frame with the world, then put the sphere 0.04 above
+        # the vertex farthest along +y: 0.03 from the mesh surface.
+        q = np.zeros(model.nq)
+        mujoco.mju_negQuat(q[3:7], model.geom_quat[0])
+        q[10] = 1.0
+        configuration = Configuration(model, q)
+        data = configuration.data
+        mesh = model.geom_dataid[0]
+        start, count = model.mesh_vertadr[mesh], model.mesh_vertnum[mesh]
+        vertices = model.mesh_vert[start : start + count] + data.geom_xpos[0]
+        q[7:10] = vertices[np.argmax(vertices[:, 1])] + [0.0, 0.04, 0.0]
+        configuration.update(q)
+
+        limit = CollisionAvoidanceLimit(
+            model=model,
+            geom_pairs=[([0], [1])],
+            minimum_distance_from_collisions=0.0,
+            collision_detection_distance=0.05,
+        )
+        limit.broadphase_min_pairs = 0
+        limit.broadphase = False
+        ref = limit.compute_qp_inequalities(configuration, dt=1e-2)
+        limit.broadphase = True
+        opt = limit.compute_qp_inequalities(configuration, dt=1e-2)
+
+        assert ref.h is not None
+        self.assertTrue(np.isfinite(ref.h).all())
+        np.testing.assert_array_equal(ref.G, opt.G)
+        np.testing.assert_array_equal(ref.h, opt.h)
 
     def test_broadphase_plane_pair_matches_unfiltered(self):
         """Broadphase plane-geom culling yields the same (G, h) as the scan."""
