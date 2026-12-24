@@ -46,7 +46,7 @@ class SE3(MatrixLieGroup):
         return np.array_equal(self.wxyz_xyz, other.wxyz_xyz)
 
     def __hash__(self) -> int:
-        return hash(self.wxyz_xyz.tobytes())
+        return hash(tuple(self.wxyz_xyz.tolist()))
 
     def copy(self) -> SE3:
         return SE3(wxyz_xyz=np.array(self.wxyz_xyz))
