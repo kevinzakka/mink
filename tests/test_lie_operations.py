@@ -498,6 +498,18 @@ class TestGroupSpecificOperations(absltest.TestCase):
         np.testing.assert_allclose(pose.translation(), data.mocap_pos[mid])
         np.testing.assert_allclose(pose.rotation().wxyz, data.mocap_quat[mid])
 
+    def test_se3_from_mocap_normalizes_quat(self):
+        model = mujoco.MjModel.from_xml_string(
+            '<mujoco><worldbody><body name="mocap" mocap="true"/></worldbody></mujoco>'
+        )
+        data = mujoco.MjData(model)
+        data.mocap_quat[0] = [0.1, 0.2, 0.3, 0.4]
+        mujoco.mj_forward(model, data)
+        pose = SE3.from_mocap_name(model, data, "mocap")
+        np.testing.assert_allclose(
+            pose.rotation().as_matrix().ravel(), data.body("mocap").xmat, atol=1e-12
+        )
+
     def test_se3_from_mocap_name_raises_error_if_body_not_mocap(self):
         xml_str = """
         <mujoco>
