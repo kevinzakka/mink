@@ -472,6 +472,101 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
         # Approaching may or may not satisfy depending on h, but should be measurable.
         self.assertIsNotNone(g_dot_qd_approaching)
 
+    def test_touching_geoms_keep_their_contact_normal(self):
+        """The segment between touching geoms has no usable direction, but the
+        constraint must still act along the contact normal."""
+        xml = """
+        <mujoco>
+          <worldbody>
+            <geom name="plane" type="plane" size="1 1 .1"/>
+            <geom name="table" type="box" size="1 1 .1" pos="0 0 -.1"/>
+            <body pos=".3 -.2 0">
+              <freejoint/>
+              <geom name="object" type="{type}" size=".05 .05 .05"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """
+        heights = {"sphere": 0.05, "box": 0.05, "cylinder": 0.05, "ellipsoid": 0.05}
+        heights["capsule"] = 0.1
+        for geom_type, height in heights.items():
+            model = mujoco.MjModel.from_xml_string(xml.format(type=geom_type))
+            configuration = Configuration(model)
+            q = configuration.q
+            for support in ("plane", "table"):
+                limit = CollisionAvoidanceLimit(model, [([support], ["object"])])
+                for gap in (0.0, 1e-7, -1e-7):
+                    with self.subTest(object=geom_type, support=support, gap=gap):
+                        q[2] = height + gap
+                        configuration.update(q)
+                        geom_xpos = configuration.data.geom_xpos.copy()
+                        G, h = limit.compute_qp_inequalities(configuration, 1e-3)
+                        assert G is not None and h is not None
+                        # Moving down is blocked, sliding sideways is not.
+                        np.testing.assert_allclose(G[0, :3], [0, 0, -1], atol=1e-3)
+                        np.testing.assert_allclose(h, 0.0)
+                        np.testing.assert_array_equal(
+                            configuration.data.geom_xpos, geom_xpos
+                        )
+
+    def test_geom_touching_a_height_field_keeps_its_contact_normal(self):
+        xml = """
+        <mujoco>
+          <asset>
+            <hfield name="terrain" nrow="41" ncol="41" size="1 1 .1 .1"/>
+          </asset>
+          <worldbody>
+            <geom name="terrain" type="hfield" hfield="terrain"/>
+            <body pos=".31 -.22 .05">
+              <freejoint/>
+              <geom name="foot" type="sphere" size=".05"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml)
+        configuration = Configuration(model)
+        limit = CollisionAvoidanceLimit(model, [(["terrain"], ["foot"])])
+        q = configuration.q
+        for gap in (0.0, 5e-6):
+            with self.subTest(gap=gap):
+                q[2] = 0.05 + gap
+                configuration.update(q)
+                G, _ = limit.compute_qp_inequalities(configuration, 1e-3)
+                assert G is not None
+                np.testing.assert_allclose(G[0, :3], [0, 0, -1], atol=1e-3)
+
+    def test_geoms_that_closed_the_whole_gap_do_not_pass_through(self):
+        xml = """
+        <mujoco>
+          <worldbody>
+            <geom name="floor" type="plane" size="1 1 .1"/>
+            <body name="tool" pos="0 0 .1">
+              <joint type="slide" axis="1 0 0"/>
+              <joint type="slide" axis="0 0 1"/>
+              <geom name="tool" type="box" size=".05 .05 .05"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml)
+        configuration = Configuration(model)
+        # Each step closes a fraction of the gap, until it is exactly zero.
+        limit = CollisionAvoidanceLimit(
+            model,
+            [(["tool"], ["floor"])],
+            minimum_distance_from_collisions=0.0,
+            collision_detection_distance=0.1,
+        )
+        task = FrameTask("tool", "body", position_cost=1.0, orientation_cost=0.0)
+        task.set_target(SE3.from_translation(np.array([-0.2, 0.0, -0.1])))
+        for _ in range(30):
+            velocity = solve_ik(configuration, [task], 1.0, "daqp", limits=[limit])
+            configuration.integrate_inplace(velocity, 1.0)
+        # The tool slides along the floor to the target's x without entering it.
+        position = configuration.get_transform_frame_to_world("tool", "body")
+        np.testing.assert_allclose(position.translation(), [-0.2, 0.0, 0.05], atol=1e-9)
+
     def test_broadphase_matches_unfiltered(self):
         """Broadphase culling yields the same (G, h) as the unfiltered scan."""
         xml_str = """
