@@ -12,9 +12,10 @@ env:
 permissions:
   contents: read
 
-# Allow one concurrent deployment, without cancelling in-progress runs.
+# Run one build and deployment at a time per ref, without cancelling in-progress runs.
+# With one group for all refs, a pull request would cancel a waiting deployment of main.
 concurrency:
-  group: "pages"
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

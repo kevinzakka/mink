@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.
 - `SupportPolygonLimit.from_vertices` merges vertices that differ only by rounding, which could cut off part of the polygon, and rejects nearly collinear points.
+- Pull requests no longer cancel a waiting documentation deployment.
 - `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.
 
 ## [1.5.0] - 2026-12-20
