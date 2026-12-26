@@ -21,6 +21,11 @@ CollisionPairs = Sequence[CollisionPair]
 # simply looping over the pairs, so we fall back to the linear scan.
 _BROADPHASE_MIN_PAIRS = 16
 
+# Minimum number of active contacts for computing their Jacobians in one batch. With
+# few contacts, the fixed NumPy overhead of the batch can exceed the cost of one
+# compute_contact_normal_jacobian call per contact.
+_BATCH_MIN_CONTACTS = 8
+
 
 def compute_contact_normal_jacobian(
     model: mujoco.MjModel,
@@ -192,6 +197,14 @@ class CollisionAvoidanceLimit(Limit):
         self._jac1 = np.empty((3, model.nv))
         self._jac2 = np.empty((3, model.nv))
 
+        # Distinct bodies of the geom pairs, and each pair's two positions in them.
+        pairs = np.array(self.geom_id_pairs, dtype=int).reshape(-1, 2)
+        self._bodies, pair_bodies = np.unique(
+            model.geom_bodyid[pairs], return_inverse=True
+        )
+        self._pair_bodies = pair_bodies.reshape(-1, 2)
+        self._body_jac = np.empty((len(self._bodies), 6, model.nv))
+
         self._init_broadphase(model)
 
     def _init_broadphase(self, model: mujoco.MjModel) -> None:
@@ -304,6 +317,52 @@ class CollisionAvoidanceLimit(Limit):
         gap = np.abs(center[b1] - center[b2]) - half[b1] - half[b2]
         return gap.max(axis=1) <= margin
 
+    def _contact_normal_jacobians(
+        self, data: mujoco.MjData, active: list[int], fromto: np.ndarray
+    ) -> np.ndarray:
+        r"""Compute the contact normal Jacobians of the pairs `active` in one batch.
+
+        Row i equals ``compute_contact_normal_jacobian`` for pair ``active[i]`` with
+        closest points ``fromto[i]``. Let :math:`J_b` be the Jacobian of the twist of
+        body :math:`b` at the world origin, linear part first. The point of the body at
+        :math:`p` then moves along :math:`n` at the rate
+        :math:`[n; p \times n]^T J_b \dot{q}`. The segment between the closest points
+        :math:`p_1, p_2` is parallel to :math:`n`, so :math:`p_1 \times n = p_2 \times
+        n` and the row is
+
+        .. math::
+
+            n^T (J_2(p_2) - J_1(p_1)) = [n; p_1 \times n]^T (J_{b_2} - J_{b_1}).
+
+        This needs one :math:`J_b` per distinct body instead of two Jacobians per
+        contact.
+        """
+        point = fromto[:, :3]
+        normal = fromto[:, 3:] - point
+        length = np.sqrt(np.einsum("ij,ij->i", normal, normal))
+        # Same convention as mju_normalize3 for coincident points.
+        degenerate = length < mujoco.mjMINVAL
+        if degenerate.any():
+            normal[degenerate] = (1.0, 0.0, 0.0)
+            length[degenerate] = 1.0
+        normal /= length[:, None]
+
+        wrench = np.empty((len(active), 1, 6))
+        wrench[:, 0, :3] = normal
+        (px, py, pz), (nx, ny, nz) = point.T, normal.T
+        wrench[:, 0, 3] = py * nz - pz * ny
+        wrench[:, 0, 4] = pz * nx - px * nz
+        wrench[:, 0, 5] = px * ny - py * nx
+
+        jac = self._body_jac
+        origin = np.zeros(3)
+        bodies = self._pair_bodies[active]
+        for i in set(bodies.ravel().tolist()):
+            mujoco.mj_jac(
+                self.model, data, jac[i, :3], jac[i, 3:], origin, self._bodies[i]
+            )
+        return (wrench @ (jac[bodies[:, 1]] - jac[bodies[:, 0]]))[:, 0]
+
     def compute_qp_inequalities(
         self,
         configuration: Configuration,
@@ -341,17 +400,18 @@ class CollisionAvoidanceLimit(Limit):
         upper_bound = np.full((self.max_num_contacts,), np.inf)
         coefficient_matrix = np.zeros((self.max_num_contacts, model.nv))
         fromto = self._fromto
-        normal = self._normal
-        jac1 = self._jac1
-        jac2 = self._jac2
         distmax = self.collision_detection_distance
         min_dist = self.minimum_distance_from_collisions
         gain = self.gain
         relaxation = self.bound_relaxation
         if self.broadphase and self.max_num_contacts >= self.broadphase_min_pairs:
-            indices = self._broadphase_survivors(data)
+            indices = self._broadphase_survivors(data).tolist()
         else:
             indices = range(self.max_num_contacts)
+        # Pairs in range, the sign of their rows, and their closest points.
+        active: list[int] = []
+        signs: list[float] = []
+        segments: list[np.ndarray] = []
         for idx in indices:
             geom1_id, geom2_id = self.geom_id_pairs[idx]
             dist = mujoco.mj_geomDistance(
@@ -359,15 +419,30 @@ class CollisionAvoidanceLimit(Limit):
             )
             if abs(dist - distmax) < 1e-12:
                 continue
-            row = compute_contact_normal_jacobian(
-                model, data, geom1_id, geom2_id, fromto, normal, jac1, jac2
-            )
             if dist > min_dist:
                 upper_bound[idx] = gain * (dist - min_dist) + relaxation
             else:
                 upper_bound[idx] = relaxation
-            sign = -1.0 if dist >= 0 else 1.0
-            coefficient_matrix[idx] = sign * row
+            active.append(idx)
+            signs.append(-1.0 if dist >= 0 else 1.0)
+            segments.append(fromto.copy())
+        if len(active) >= _BATCH_MIN_CONTACTS:
+            rows = self._contact_normal_jacobians(data, active, np.array(segments))
+            coefficient_matrix[active] = np.array(signs)[:, None] * rows
+        else:
+            for idx, sign, segment in zip(active, signs, segments):
+                geom1_id, geom2_id = self.geom_id_pairs[idx]
+                row = compute_contact_normal_jacobian(
+                    model,
+                    data,
+                    geom1_id,
+                    geom2_id,
+                    segment,
+                    self._normal,
+                    self._jac1,
+                    self._jac2,
+                )
+                coefficient_matrix[idx] = sign * row
         return Constraint(G=coefficient_matrix, h=upper_bound)
 
     # Private methods.

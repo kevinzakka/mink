@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `CollisionAvoidanceLimit` computes the contact Jacobians of 8 or more active pairs in one batch, from one Jacobian per body instead of two per pair. Constraint rows are equal up to rounding. On the ALOHA benchmark, `solve_ik` is ~2x faster while 40 or more pairs are in range and ~1.5x faster on average.
+
 ### Fixed
 
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.

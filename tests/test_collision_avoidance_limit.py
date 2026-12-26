@@ -10,7 +10,7 @@ from robot_descriptions.loaders.mujoco import load_robot_description
 
 from mink import SE3, Configuration, FrameTask, solve_ik
 from mink.exceptions import LimitDefinitionError
-from mink.limits import CollisionAvoidanceLimit
+from mink.limits import CollisionAvoidanceLimit, collision_avoidance_limit
 from mink.limits.collision_avoidance_limit import compute_contact_normal_jacobian
 from mink.utils import get_body_geom_ids
 
@@ -471,6 +471,67 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
         )
         # Approaching may or may not satisfy depending on h, but should be measurable.
         self.assertIsNotNone(g_dot_qd_approaching)
+
+    def test_batched_contact_jacobians_match_per_contact(self):
+        """Computing the contact Jacobians in one batch yields the same (G, h) as one
+        call per contact, for separated, touching and penetrating geoms."""
+        xml_str = """
+        <mujoco>
+          <worldbody>
+            <geom type="plane" size="5 5 .1" pos="0 0 -.2"/>
+            <geom type="box" size=".1 .1 .1" pos="0 0 .5"/>
+            <body pos=".1 0 0">
+              <freejoint/>
+              <geom type="sphere" size=".1"/>
+              <geom type="capsule" size=".05 .1" pos="0 .2 0" euler="30 0 0"/>
+              <body pos=".3 0 0">
+                <joint type="ball"/>
+                <geom type="box" size=".1 .05 .02"/>
+                <body pos=".2 0 0">
+                  <joint axis="0 1 0"/>
+                  <joint type="slide" axis="1 0 0"/>
+                  <geom type="sphere" size=".05"/>
+                </body>
+              </body>
+            </body>
+            <body pos="-.2 0 0">
+              <freejoint/>
+              <geom type="sphere" size=".1"/>
+              <geom type="capsule" size=".04 .2" pos="0 0 .1"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml_str)
+        configuration = Configuration(model)
+        geoms = list(range(model.ngeom))
+        limit = CollisionAvoidanceLimit(
+            model=model, geom_pairs=[(geoms, geoms)], collision_detection_distance=0.5
+        )
+
+        def compute(batch_min_contacts):
+            with mock.patch.object(
+                collision_avoidance_limit, "_BATCH_MIN_CONTACTS", batch_min_contacts
+            ):
+                return limit.compute_qp_inequalities(configuration, dt=1e-2)
+
+        rng = np.random.RandomState(0)
+        for i in range(50):
+            q = configuration.integrate(rng.normal(size=model.nv), 0.3)
+            if i == 0:
+                # The two large spheres touch: their closest points coincide.
+                q = model.qpos0.copy()
+                q[:3], q[13:16] = (0.1, 0.0, 0.0), (-0.1, 0.0, 0.0)
+            configuration.update(q)
+            if i == 0:
+                gap = mujoco.mj_geomDistance(model, configuration.data, 2, 6, 1.0, None)
+                self.assertEqual(gap, 0.0)
+            G_ref, h_ref = compute(limit.max_num_contacts + 1)
+            G, h = compute(1)
+            assert G is not None and G_ref is not None and h_ref is not None
+            self.assertGreater(np.isfinite(h_ref).sum(), 1)
+            np.testing.assert_allclose(G, G_ref, rtol=0, atol=1e-12)
+            np.testing.assert_array_equal(h, h_ref)
 
     def test_broadphase_matches_unfiltered(self):
         """Broadphase culling yields the same (G, h) as the unfiltered scan."""
