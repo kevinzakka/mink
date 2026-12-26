@@ -270,8 +270,8 @@ def solve_ik(
             improve numerical stability but slow down task convergence. This
             value applies to all dofs, including floating-base coordinates.
         safety_break: If True, stop execution and raise an exception if
-            the current configuration is outside limits. If False, print a
-            warning and continue execution.
+            the current configuration is outside limits. If False, log
+            violations at debug level and continue execution.
         limits: List of limits to enforce. Set to empty list to disable. If None,
             defaults to a configuration limit.
         constraints: List of tasks to enforce as equality constraints. These tasks

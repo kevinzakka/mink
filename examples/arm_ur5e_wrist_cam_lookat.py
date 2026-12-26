@@ -228,8 +228,8 @@ def main() -> None:
         "--record",
         type=Path,
         default=None,
-        help="Render a side-by-side video to this path (.mp4 or .gif) instead of "
-        "launching the interactive viewer.",
+        help="Render a video with the onboard view inset to this path (.mp4 or .gif) "
+        "instead of launching the interactive viewer.",
     )
     parser.add_argument("--duration", type=float, default=12.0)
     parser.add_argument("--fps", type=int, default=30)

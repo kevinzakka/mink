@@ -136,8 +136,8 @@ class Configuration:
         Args:
             tol: Tolerance in [rad].
             safety_break: If True, stop execution and raise an exception if the current
-                configuration is outside limits. If False, print a warning and continue
-                execution.
+                configuration is outside limits. If False, log violations at debug
+                level and continue execution.
 
         Raises:
             NotWithinConfigurationLimits: If the current configuration is outside

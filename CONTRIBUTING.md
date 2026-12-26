@@ -34,8 +34,7 @@ If you’re adding new functionality to mink and want to update the documentatio
 you can build it and preview it locally like this:
 
 ```bash
-uv pip install -r docs/requirements.txt
-sphinx-build docs _build -W
+uv run --group doc sphinx-build docs _build -W
 open _build/index.html
 ```
 
