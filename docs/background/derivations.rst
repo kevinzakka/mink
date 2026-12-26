@@ -379,9 +379,14 @@ the implementation ignores floating-base coordinates. The task is
     \qquad
     J(q) = P.
 
-For a fixed-base configuration, :math:`P=I_{n_v}`. If every controlled
-coordinate has a nonzero cost and the posture task acts alone, its optimality
-condition gives
+On ball joints, the block of :math:`J` is the inverse right Jacobian
+:math:`J_r^{-1}(\phi)` instead of the identity, where :math:`\phi` is that joint's
+block of the error. Since :math:`J_r^{-1}(\phi)\,\phi = \phi`, the result below also
+holds there.
+
+For a fixed-base configuration without ball joints, :math:`J=P=I_{n_v}`. If every
+controlled coordinate has a nonzero cost and the posture task acts alone, its
+optimality condition gives
 
 .. math::
 

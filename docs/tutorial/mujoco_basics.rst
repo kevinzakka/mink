@@ -67,7 +67,7 @@ has many frame types; mink focuses on three for inverse kinematics:
    The kinematic links of the robot. Each body has *two* frames: a frame used
    to define it and position child elements, and an inertial frame centered at
    the body's center of mass and aligned with its principal axes of inertia.
-   mink uses the inertial frame (``mjOBJ_BODY``).
+   mink uses the first one (``xpos`` and ``xmat`` in ``mjData``).
 
 **Geoms**
    Collision and visual geometry attached to bodies. Each geom has its own

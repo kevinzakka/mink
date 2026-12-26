@@ -39,7 +39,6 @@ class Scene:
 
     key: str
     label: str
-    nv: int  # Tangent-space dimension, for display only.
     setup: SetupFn
     update: UpdateFn
 
@@ -342,18 +341,16 @@ def update_aloha(s: State, t: float) -> None:
 SCENES: dict[str, Scene] = {
     s.key: s
     for s in [
-        Scene("ur5e", "UR5e arm (1 frame task + limits)", 6, setup_ur5e, update_ur5e),
+        Scene("ur5e", "UR5e arm (1 frame task + limits)", setup_ur5e, update_ur5e),
         Scene(
             "humanoid",
             "G1 humanoid (8 tasks + collision)",
-            49,
             setup_humanoid,
             update_humanoid,
         ),
         Scene(
             "aloha",
             "ALOHA dual-arm (1104 collision pairs)",
-            12,
             setup_aloha,
             update_aloha,
         ),

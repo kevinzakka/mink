@@ -21,7 +21,7 @@ class ComTask(Task):
 
     .. code-block:: python
 
-        com_task = ComTask(model, cost=1.0)
+        com_task = ComTask(cost=1.0)
 
         # Update the target CoM directly.
         com_desired = np.zeros(3)

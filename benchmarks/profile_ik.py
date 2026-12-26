@@ -148,7 +148,8 @@ def run(key: str, steps: int, warmup: int) -> None:
     total = sum(m for m, _ in medians.values())
 
     print(f"\n{'=' * 64}")
-    print(f"  {scene.label}   (nv={scene.nv}, {steps} steps after {warmup} warmup)")
+    nv = s["configuration"].nv
+    print(f"  {scene.label}   (nv={nv}, {steps} steps after {warmup} warmup)")
     print(f"{'=' * 64}")
     print(f"  {'phase':<28s} {'median':>9s} {'p95':>9s}   {'%':>6s}")
     print(f"  {'-' * 28} {'-' * 9} {'-' * 9}   {'-' * 6}")
