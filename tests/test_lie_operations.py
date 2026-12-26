@@ -292,6 +292,40 @@ class TestGroupSpecificOperations(absltest.TestCase):
         self.assertAlmostEqual(clamped_rpy.pitch, original_rpy.pitch)
         self.assertAlmostEqual(clamped_rpy.yaw, np.pi)
 
+    def test_so3_clamp_limits_across_pi(self):
+        """Roll and yaw limits may cross +-pi, where the extracted angle wraps."""
+        limits = (np.pi - 0.2, np.pi + 0.2)
+        for name, from_radians in (
+            ("roll_radians", SO3.from_x_radians),
+            ("yaw_radians", SO3.from_z_radians),
+        ):
+            for angle, expected in (
+                (np.pi + 0.05, np.pi + 0.05),  # Inside.
+                (np.pi - 0.05, np.pi - 0.05),
+                (np.pi + 0.3, np.pi + 0.2),  # Outside, clamped to the nearest limit.
+                (np.pi - 0.3, np.pi - 0.2),
+                (0.1, np.pi - 0.2),
+                (-0.1, np.pi + 0.2),
+            ):
+                for turns in (-1, 0, 1):
+                    with self.subTest(name=name, angle=angle, turns=turns):
+                        shift = 2 * np.pi * turns
+                        shifted = (limits[0] + shift, limits[1] + shift)
+                        clamped = from_radians(angle).clamp(**{name: shifted})
+                        np.testing.assert_allclose(
+                            clamped.as_matrix(),
+                            from_radians(expected).as_matrix(),
+                            atol=1e-12,
+                        )
+
+        # An interval of a full turn contains every angle.
+        rot = SO3.from_z_radians(-1.0)
+        np.testing.assert_allclose(
+            rot.clamp(yaw_radians=(0.0, 2 * np.pi)).as_matrix(),
+            rot.as_matrix(),
+            atol=1e-12,
+        )
+
     def test_so3_rpy_and_clamp_at_vertical_poles(self):
         # Exact vertical rotation from issue #202 (pitch = +pi/2, roll - yaw = +pi/2).
         R = np.array(

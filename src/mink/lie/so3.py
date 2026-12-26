@@ -25,6 +25,19 @@ def _wrap_pi(angle: float) -> float:
     return angle
 
 
+def _clip_periodic(angle: float, limits: tuple[float, float]) -> float:
+    """Clip an angle to limits that may extend past +-pi.
+
+    The angle is first shifted by the multiple of 2*pi that brings it closest to the
+    middle of the interval, so an angle outside is clipped to the nearest limit.
+    """
+    lower, upper = limits
+    if np.isfinite(lower) and np.isfinite(upper):
+        turns = np.round((0.5 * (lower + upper) - angle) / (2.0 * np.pi))
+        angle += 2.0 * np.pi * turns
+    return float(np.clip(angle, lower, upper))
+
+
 class RollPitchYaw(NamedTuple):
     """Struct containing roll, pitch, and yaw Euler angles."""
 
@@ -306,16 +319,18 @@ class SO3(MatrixLieGroup):
         """Clamp a SO3 within RPY limits.
 
         Args:
-            roll_radians: The (lower, upper) limits for the roll.
+            roll_radians: The (lower, upper) limits for the roll. Finite limits may
+                extend past +-pi, e.g. (pi - 0.2, pi + 0.2).
             pitch_radians: The (lower, upper) limits for the pitch.
-            yaw_radians: The (lower, upper) limits for the yaw.
+            yaw_radians: The (lower, upper) limits for the yaw. Finite limits may extend
+                past +-pi.
 
         Returns:
             A SO3 within the RPY limits.
         """
         rpy = self.as_rpy_radians()
         return SO3.from_rpy_radians(
-            roll=float(np.clip(rpy.roll, *roll_radians)),
+            roll=_clip_periodic(rpy.roll, roll_radians),
             pitch=float(np.clip(rpy.pitch, *pitch_radians)),
-            yaw=float(np.clip(rpy.yaw, *yaw_radians)),
+            yaw=_clip_periodic(rpy.yaw, yaw_radians),
         )

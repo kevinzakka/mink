@@ -214,9 +214,11 @@ class SE3(MatrixLieGroup):
             x_translation: The (lower, upper) limits for translation along the x axis.
             y_translation: The (lower, upper) limits for translation along the y axis.
             z_translation: The (lower, upper) limits for translation along the z axis.
-            roll_radians: The (lower, upper) limits for the roll.
+            roll_radians: The (lower, upper) limits for the roll. Finite limits may
+                extend past +-pi, e.g. (pi - 0.2, pi + 0.2).
             pitch_radians: The (lower, upper) limits for the pitch.
-            yaw_radians: The (lower, upper) limits for the yaw.
+            yaw_radians: The (lower, upper) limits for the yaw. Finite limits may extend
+                past +-pi.
 
         Returns:
             A SE3 within the translation and RPY limits.

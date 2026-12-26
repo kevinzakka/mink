@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.
+- `SO3.clamp` and `SE3.clamp` accept roll and yaw limits that extend past `±pi`. A target inside limits such as `(pi - 0.2, pi + 0.2)` could be moved to the opposite limit, as in `arm_hand_xarm_leap.py`, whose gripper starts at a roll of pi. An angle outside finite roll or yaw limits is now clipped to the nearest limit on the circle, which can be the other limit than before.
 - `SupportPolygonLimit.from_vertices` merges vertices that differ only by rounding, which could cut off part of the polygon, and rejects nearly collinear points.
 - `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.
 
