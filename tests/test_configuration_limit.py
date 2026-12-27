@@ -313,6 +313,34 @@ class TestConfigurationLimit(absltest.TestCase):
         assert np.all(qn <= upper + tol)
         assert np.all(qn >= lower - tol)
 
+    def test_result_does_not_alias_limit(self):
+        """Overwriting a returned (G, h) does not change the next one."""
+        for limit in (
+            ConfigurationLimit(self.model),
+            VelocityLimit(self.model, self.velocities),
+        ):
+            G, h = limit.compute_qp_inequalities(self.configuration, dt=0.1)
+            assert G is not None and h is not None
+            G_expected, h_expected = G.copy(), h.copy()
+            G[:] = np.nan
+            h[:] = np.nan
+            G, h = limit.compute_qp_inequalities(self.configuration, dt=0.1)
+            np.testing.assert_array_equal(G, G_expected)
+            np.testing.assert_array_equal(h, h_expected)
+
+    def test_projection_matrix_is_read_on_every_call(self):
+        """Editing the public projection matrix changes the next constraint."""
+        for limit in (
+            ConfigurationLimit(self.model),
+            VelocityLimit(self.model, self.velocities),
+        ):
+            limit.compute_qp_inequalities(self.configuration, dt=0.1)
+            assert limit.projection_matrix is not None
+            limit.projection_matrix[0] *= 2.0
+            G, _ = limit.compute_qp_inequalities(self.configuration, dt=0.1)
+            P = limit.projection_matrix
+            np.testing.assert_array_equal(G, np.vstack([P, -P]))
+
 
 if __name__ == "__main__":
     absltest.main()

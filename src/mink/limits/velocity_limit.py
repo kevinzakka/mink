@@ -96,6 +96,7 @@ class VelocityLimit(Limit):
         del configuration  # Unused.
         if self.projection_matrix is None:
             return Constraint()
-        G = np.vstack([self.projection_matrix, -self.projection_matrix])
-        h = np.hstack([dt * self.limit, dt * self.limit])
+        G = np.concatenate([self.projection_matrix, -self.projection_matrix])
+        bound = dt * self.limit
+        h = np.concatenate([bound, bound])
         return Constraint(G=G, h=h)
