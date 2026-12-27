@@ -116,8 +116,8 @@ class FreeJointVelocityLimit(Limit):
             blocks.append(self._G_ang)
             assert self.angular_max is not None
             bounds.append(self.angular_max)
-        G_active = np.vstack(blocks)
-        h_active = dt * np.hstack(bounds)
-        G = np.vstack([G_active, -G_active])
-        h = np.hstack([h_active, h_active])
+        G_active = np.concatenate(blocks)
+        h_active = dt * np.concatenate(bounds)
+        G = np.concatenate([G_active, -G_active])
+        h = np.concatenate([h_active, h_active])
         return Constraint(G=G, h=h)

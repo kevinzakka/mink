@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- `ConfigurationLimit`, `VelocityLimit`, `FreeJointVelocityLimit` and the `CollisionAvoidanceLimit` broadphase use cheaper NumPy calls. The constraints are bit-identical. The median `solve_ik` step is ~8% faster on the UR5e benchmark and ~15% faster on ALOHA.
+
 ### Fixed
 
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.

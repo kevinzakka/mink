@@ -263,7 +263,8 @@ class CollisionAvoidanceLimit(Limit):
         survivors = [self._keep_idx]
 
         if self._ss_idx.size:
-            diff = xpos[self._ss_g1] - xpos[self._ss_g2]
+            # take(axis=0) is several times faster than fancy indexing on rows.
+            diff = xpos.take(self._ss_g1, axis=0) - xpos.take(self._ss_g2, axis=0)
             dist_sq = np.einsum("ij,ij->i", diff, diff)
             bound = self._ss_rsum + margin
             near = np.flatnonzero(dist_sq <= bound * bound)
@@ -296,12 +297,15 @@ class CollisionAvoidanceLimit(Limit):
         larger than margin along any world axis bounds the geom distance from below,
         so a False pair would not produce a constraint.
         """
-        xmat = data.geom_xmat[self._box_geoms].reshape(-1, 3, 3)
-        center = data.geom_xpos[self._box_geoms] + (xmat @ self._box_center)[..., 0]
+        geoms = self._box_geoms
+        xmat = data.geom_xmat.take(geoms, axis=0).reshape(-1, 3, 3)
+        center = data.geom_xpos.take(geoms, axis=0) + (xmat @ self._box_center)[..., 0]
         half = (np.abs(xmat) @ self._box_half)[..., 0]
         b1 = self._ss_box1[near]
         b2 = self._ss_box2[near]
-        gap = np.abs(center[b1] - center[b2]) - half[b1] - half[b2]
+        gap = np.abs(center.take(b1, axis=0) - center.take(b2, axis=0))
+        gap -= half.take(b1, axis=0)
+        gap -= half.take(b2, axis=0)
         return gap.max(axis=1) <= margin
 
     def compute_qp_inequalities(

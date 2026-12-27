@@ -140,34 +140,19 @@ class ConfigurationLimit(Limit):
         q = configuration.q
 
         if self.projection_matrix is not None:
-            # Upper.
-            delta_q_max = np.empty((self.model.nv,))
-            mujoco.mj_differentiatePos(
-                m=self.model,
-                qvel=delta_q_max,
-                dt=1.0,
-                qpos1=q,
-                qpos2=self.upper,
-            )
+            nv = self.model.nv
+            # mj_differentiatePos(m, qvel, dt, qpos1, qpos2) computes qpos2 - qpos1, so
+            # notice the order swap between the upper and lower limits.
+            delta_q_max = np.empty(nv)
+            mujoco.mj_differentiatePos(self.model, delta_q_max, 1.0, q, self.upper)
+            delta_q_min = np.empty(nv)
+            mujoco.mj_differentiatePos(self.model, delta_q_min, 1.0, self.lower, q)
 
-            # Lower.
-            delta_q_min = np.empty((self.model.nv,))
-            mujoco.mj_differentiatePos(
-                m=self.model,
-                qvel=delta_q_min,
-                dt=1.0,
-                # NOTE: mujoco.mj_differentiatePos does `qpos2 - qpos1` so notice the
-                # order swap here compared to above.
-                qpos1=self.lower,
-                qpos2=q,
-            )
-
-            p_min = self.gain * delta_q_min[self.indices]
-            p_max = self.gain * delta_q_max[self.indices]
-            G_list.append(self.projection_matrix)
-            G_list.append(-self.projection_matrix)
-            h_list.append(p_max)
-            h_list.append(p_min)
+            G_list += [self.projection_matrix, -self.projection_matrix]
+            h_list += [
+                self.gain * delta_q_max[self.indices],
+                self.gain * delta_q_min[self.indices],
+            ]
 
         # Ball joints: a^T dq <= gain * (max_angle - angle) along the rotation axis.
         phi = self._phi
@@ -188,4 +173,5 @@ class ConfigurationLimit(Limit):
             G_list.append(self._ball_G)
             h_list.append(self._ball_h)
 
-        return Constraint(G=np.vstack(G_list), h=np.hstack(h_list))
+        # Runs every control step: concatenate skips the overhead of vstack/hstack.
+        return Constraint(G=np.concatenate(G_list), h=np.concatenate(h_list))
