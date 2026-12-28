@@ -82,6 +82,20 @@ def _are_geom_bodies_parent_child(
     return cond1 or cond2
 
 
+def _are_geom_bodies_excluded(
+    model: mujoco.MjModel, geom_id1: int, geom_id2: int
+) -> bool:
+    """Returns true if the geom bodies are listed in <contact><exclude>.
+
+    As in MuJoCo, an exclude applies to the two named bodies only, not to bodies
+    welded to them.
+    """
+    body1, body2 = sorted(
+        (int(model.geom_bodyid[geom_id1]), int(model.geom_bodyid[geom_id2]))
+    )
+    return bool(np.any(model.exclude_signature == (body1 << 16) + body2))
+
+
 def _is_pass_contype_conaffinity_check(
     model: mujoco.MjModel, geom_id1: int, geom_id2: int
 ) -> bool:
@@ -395,7 +409,9 @@ class CollisionAvoidanceLimit(Limit):
             2) Geoms where the body of one geom is a parent of the body of the other
                 geom are not included, unless the model disables the filterparent
                 flag.
-            3) Geoms that fail the contype-conaffinity check are ignored.
+            3) Geoms whose bodies are listed in the model's <contact><exclude> are
+                not included.
+            4) Geoms that fail the contype-conaffinity check are ignored.
 
         Note:
             1) If two bodies are kinematically welded together (no joints between them)
@@ -412,10 +428,16 @@ class CollisionAvoidanceLimit(Limit):
                     filter_parent
                     and _are_geom_bodies_parent_child(self.model, geom_a, geom_b)
                 )
+                exclude_cond = not _are_geom_bodies_excluded(self.model, geom_a, geom_b)
                 contype_conaffinity_cond = _is_pass_contype_conaffinity_check(
                     self.model, geom_a, geom_b
                 )
-                if weld_body_cond and parent_child_cond and contype_conaffinity_cond:
+                if (
+                    weld_body_cond
+                    and parent_child_cond
+                    and exclude_cond
+                    and contype_conaffinity_cond
+                ):
                     geom_id_pairs.append((min(geom_a, geom_b), max(geom_a, geom_b)))
         # Deduplicate pairs in case of overlapping geom groups.
         return list(set(geom_id_pairs))

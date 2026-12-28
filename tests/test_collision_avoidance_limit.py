@@ -127,6 +127,34 @@ class TestCollisionAvoidanceLimit(absltest.TestCase):
         )
         self.assertCountEqual(limit.geom_id_pairs, [(floor, torso), (floor, arm)])
 
+    def test_excluded_body_pairs_are_skipped(self):
+        """Pairs listed in <contact><exclude> are dropped, as MuJoCo does."""
+        xml_str = """
+        <mujoco>
+          <worldbody>
+            <body name="a">
+              <joint type="hinge"/>
+              <geom name="a" type="sphere" size=".1"/>
+              <body name="a_welded">
+                <geom name="a_welded" type="sphere" size=".1"/>
+              </body>
+            </body>
+            <body name="b">
+              <joint type="hinge"/>
+              <geom name="b" type="sphere" size=".1"/>
+            </body>
+          </worldbody>
+          <contact>
+            <exclude body1="b" body2="a"/>
+          </contact>
+        </mujoco>
+        """
+        model = mujoco.MjModel.from_xml_string(xml_str)
+        limit = CollisionAvoidanceLimit(model, [(["a", "a_welded"], ["b"])])
+        # The exclude names body "a" only, so the body welded to it still pairs.
+        welded, b = model.geom("a_welded").id, model.geom("b").id
+        self.assertListEqual(limit.geom_id_pairs, [(welded, b)])
+
     def test_parent_child_filter_follows_filterparent_flag(self):
         xml_str = """
         <mujoco>
