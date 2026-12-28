@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `TeleopMocap` respects the translation step size for non-unit mocap quaternions and avoids NaNs when rotating from a zero quaternion.
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.
 - `SupportPolygonLimit.from_vertices` merges vertices that differ only by rounding, which could cut off part of the polygon, and rejects nearly collinear points.
 - `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.

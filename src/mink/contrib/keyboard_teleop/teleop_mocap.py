@@ -105,13 +105,19 @@ class TeleopMocap:
         else:
             self.adjust_position(key, axis, direction)
 
+    def _unit_quat(self):
+        # MuJoCo normalizes mocap_quat on use, not in place.
+        q = self.data.mocap_quat[self.mocap_idx].copy()
+        mujoco.mju_normalize4(q)
+        return q
+
     def adjust_position(self, key, axis, direction):
         """
         Adjust the position of the mocap body in the specified direction
         based on the axis and step size.
         """
 
-        q = self.data.mocap_quat[self.mocap_idx].copy()
+        q = self._unit_quat()
         unit_vec = self.unit_vec_from_quat(q, axis)
         step_size = self.m_step_size if self.manual else self.nm_step_size
         self.data.mocap_pos[self.mocap_idx] += direction * step_size * unit_vec
@@ -122,7 +128,7 @@ class TeleopMocap:
         based on the axis and step size.
         """
 
-        q = self.data.mocap_quat[self.mocap_idx].copy()
+        q = self._unit_quat()
         unit_vec = self.unit_vec_from_quat(q, axis)
 
         # Rotate the quaternion by the specified angle around the axis.
@@ -131,7 +137,6 @@ class TeleopMocap:
         step_size = self.m_rotation_step if self.manual else self.nm_rotation_step
         angle = direction * step_size
         angle_rad = np.deg2rad(angle)
-        unit_vec = unit_vec / np.linalg.norm(unit_vec)
         mujoco.mju_axisAngle2Quat(quat_rot, unit_vec, angle_rad)
         mujoco.mju_mulQuat(result, quat_rot, q)
 
