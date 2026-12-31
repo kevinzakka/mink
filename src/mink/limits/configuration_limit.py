@@ -19,10 +19,12 @@ class ConfigurationLimit(Limit):
 
     .. note::
 
-        The ball joint constraint is a first-order linearization that only bounds
-        motion along the current rotation axis; motion orthogonal to the axis grows
-        the angle at second order. Pair it with a velocity limit on the ball
-        joint's degrees of freedom so that large steps cannot overshoot the limit.
+        The ball joint angle is linearized along the current rotation axis, which
+        misses motion orthogonal to the axis or back through the identity. Each step
+        is therefore also bounded by the maximum angle, so a step from the identity
+        cannot leave the limit. From elsewhere inside the limit, a large orthogonal
+        step can still overshoot it by up to a factor sqrt(2); pair the limit with a
+        velocity limit on the ball joint's degrees of freedom to keep steps small.
     """
 
     def __init__(
@@ -93,6 +95,9 @@ class ConfigurationLimit(Limit):
         n_ball = len(ball_jnt_list)
         self._ball_G = np.zeros((n_ball, model.nv))
         self._ball_h = np.empty(n_ball)
+        self._ball_step = np.empty(n_ball)
+        ball_dofs = (self._ball_dofadr[:, None] + np.arange(3)).ravel()
+        self._ball_projection = np.eye(model.nv)[ball_dofs]
         self._phi = np.empty(3)
 
         self.indices = np.array(index_list)
@@ -169,7 +174,8 @@ class ConfigurationLimit(Limit):
             h_list.append(p_max)
             h_list.append(p_min)
 
-        # Ball joints: a^T dq <= gain * (max_angle - angle) along the rotation axis.
+        # Ball joints: a^T dq <= gain * (max_angle - angle) along the rotation axis,
+        # and |dq_i| <= gain * max_angle / sqrt(3) so that |dq| <= gain * max_angle.
         phi = self._phi
         for i, (padr, dadr, max_angle) in enumerate(
             zip(self._ball_qposadr, self._ball_dofadr, self._ball_max_angle)
@@ -184,8 +190,13 @@ class ConfigurationLimit(Limit):
             else:
                 axis[:] = 0.0
             self._ball_h[i] = self.gain * (max_angle - angle)
+            # A joint far outside its limit needs a larger step to satisfy its row.
+            self._ball_step[i] = self.gain * max(
+                max_angle / np.sqrt(3.0), angle - max_angle
+            )
         if len(self._ball_h) > 0:
-            G_list.append(self._ball_G)
-            h_list.append(self._ball_h)
+            step = np.repeat(self._ball_step, 3)
+            G_list += [self._ball_G, self._ball_projection, -self._ball_projection]
+            h_list += [self._ball_h, step, step]
 
         return Constraint(G=np.vstack(G_list), h=np.hstack(h_list))

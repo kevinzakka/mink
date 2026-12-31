@@ -496,17 +496,33 @@ A limited ball joint bounds its total rotation angle rather than three
 independent coordinates. Let :math:`\phi\in\mathbb{R}^3` be its rotation
 vector, :math:`\theta=\lVert\phi\rVert`, and
 :math:`a=\phi/\theta` its current rotation axis. Linearizing the angle gives
-the single inequality
+the inequality
 
 .. math::
 
     a^{\top}\Delta q_{\mathrm{ball}}
     \leq \gamma(\theta_{\max}-\theta).
 
-At the identity the axis is undefined, so this row is inactive. Motion
-orthogonal to :math:`a` changes the angle only at second order; a velocity
-limit should therefore accompany this linearization to prevent a large step
-from overshooting the bound.
+At the identity the axis is undefined, so this row is inactive. It also misses
+motion orthogonal to :math:`a`, which changes the angle at second order, and
+motion back through the identity. Each component of the step is therefore
+bounded as well:
+
+.. math::
+
+    \lvert \Delta q_{\mathrm{ball},i} \rvert
+    \leq \gamma \max\left(
+        \frac{\theta_{\max}}{\sqrt{3}},\;
+        \theta - \theta_{\max}
+    \right).
+
+The first term gives
+:math:`\lVert\Delta q_{\mathrm{ball}}\rVert\leq\gamma\theta_{\max}`, so a step
+from the identity stays within the limit in every direction. The second only
+matters for a joint far outside its limit, where it leaves room for the step
+back. From elsewhere inside the limit, a large step orthogonal to :math:`a` can
+still overshoot it by up to a factor :math:`\sqrt{2}`, so a velocity limit should
+accompany this linearization.
 
 
 Velocity limits
