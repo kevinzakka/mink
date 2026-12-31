@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- `ConfigurationLimit` bounds the step of a limited ball joint by its maximum angle. Before, a step from the identity, or back through it, was unbounded: with a 0.5 rad limit and a distant target, one `solve_ik` step reached 2.5 rad.
 - `SO3.normalize` and `SE3.normalize` accept float32 and integer parameters.
 - `SupportPolygonLimit.from_vertices` merges vertices that differ only by rounding, which could cut off part of the polygon, and rejects nearly collinear points.
 - `SE3.from_mocap_id` and `SE3.from_mocap_name` normalize the mocap quaternion, as MuJoCo does.

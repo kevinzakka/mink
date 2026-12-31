@@ -6,7 +6,7 @@ from absl.testing import absltest
 from robot_descriptions.loaders.mujoco import load_robot_description
 from scipy.optimize import linprog
 
-from mink import Configuration
+from mink import SO3, Configuration, PostureTask, solve_ik
 from mink.exceptions import LimitDefinitionError
 from mink.limits import ConfigurationLimit, VelocityLimit
 from mink.utils import get_freejoint_dims
@@ -180,14 +180,16 @@ class TestConfigurationLimit(absltest.TestCase):
         limit = ConfigurationLimit(model, gain=gain)
         configuration = Configuration(model)
 
-        # At the identity orientation the axis is undefined: the row is zero and the
-        # constraint is vacuous with slack gain * max_angle.
+        # At the identity orientation the axis is undefined: the angle row is zero, and
+        # only the step bounds are active.
         G, h = limit.compute_qp_inequalities(configuration, 1e-3)
         assert G is not None and h is not None
-        self.assertEqual(G.shape, (1, model.nv))
-        self.assertEqual(h.shape, (1,))
-        np.testing.assert_allclose(G, 0.0)
+        self.assertEqual(G.shape, (7, model.nv))
+        self.assertEqual(h.shape, (7,))
+        np.testing.assert_allclose(G[0], 0.0)
         self.assertAlmostEqual(h[0], gain * 1.0)
+        np.testing.assert_allclose(G[1:], np.vstack([np.eye(3), -np.eye(3)]))
+        np.testing.assert_allclose(h[1:], gain * 1.0 / np.sqrt(3.0))
 
         # Rotated 0.4 rad about y: row is the rotation axis, slack shrinks.
         angle = 0.4
@@ -232,12 +234,51 @@ class TestConfigurationLimit(absltest.TestCase):
         model = mujoco.MjModel.from_xml_string(xml_str)
         limit = ConfigurationLimit(model)
         configuration = Configuration(model)
-        # Only the hinge is box-constrained; the ball contributes one angle row.
+        # The hinge contributes two rows; the ball one angle row and six step bounds.
         self.assertEqual(len(limit.indices), 1)
         G, h = limit.compute_qp_inequalities(configuration, 1e-3)
         assert G is not None and h is not None
-        self.assertEqual(G.shape, (3, model.nv))
-        self.assertEqual(h.shape, (3,))
+        self.assertEqual(G.shape, (9, model.nv))
+        self.assertEqual(h.shape, (9,))
+
+    def _solve_ball_posture(self, start, target, steps):
+        """Rotation angles over `steps` steps toward a target rotation vector."""
+        model = mujoco.MjModel.from_xml_string(self._BALL_JOINT_XML)
+        configuration = Configuration(model, q=SO3.exp(start).wxyz)
+        task = PostureTask(model, cost=1.0)
+        task.set_target(SO3.exp(target).wxyz)
+        limits = [ConfigurationLimit(model)]
+        angles = []
+        for _ in range(steps):
+            v = solve_ik(configuration, [task], 1e-2, "daqp", limits=limits)
+            configuration.integrate_inplace(v, 1e-2)
+            angles.append(np.linalg.norm(SO3(configuration.q).log()))
+        return np.array(angles)
+
+    def test_ball_joint_step_from_identity(self, tol=1e-6):
+        """A step from the identity stays within the limit in every direction, and later
+        steps overshoot it by at most a factor sqrt(2)."""
+        rng = np.random.default_rng(0)
+        for axis in np.vstack([np.eye(3), np.ones(3), rng.normal(size=(10, 3))]):
+            target = 2.5 * axis / np.linalg.norm(axis)
+            angles = self._solve_ball_posture(np.zeros(3), target, steps=20)
+            self.assertLessEqual(angles[0], 1.0 + tol)
+            self.assertLessEqual(angles.max(), np.sqrt(2.0) + tol)
+
+    def test_ball_joint_holds_back_through_identity(self, tol=1e-6):
+        """The bound also holds for motion against the current rotation axis."""
+        axis = np.array([1.0, 0.0, 0.0])
+        for angle in (0.01, 0.5, 0.99):
+            angles = self._solve_ball_posture(angle * axis, -2.5 * axis, steps=20)
+            self.assertLessEqual(angles.max(), 1.0 + tol)
+            self.assertAlmostEqual(angles[-1], 1.0, delta=1e-3)
+
+    def test_ball_joint_recovers_from_violation(self):
+        """The step bounds leave the QP feasible far outside the limit."""
+        axis = np.ones(3) / np.sqrt(3.0)
+        for angle in (1.1, 2.0, 3.0):
+            angles = self._solve_ball_posture(angle * axis, angle * axis, steps=5)
+            self.assertAlmostEqual(angles[-1], 1.0, delta=1e-3)
 
     def test_far_from_limit(self, tol=1e-10):
         """Limit has no effect when the configuration is far away."""
